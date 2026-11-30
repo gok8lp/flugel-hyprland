@@ -16,6 +16,8 @@ Lenovo ThinkBook 16p'deki Arch Linux masaüstüm: Lua ile yazılmış Hyprland a
 |---|
 | ![Müzik paneli: kapak, ilerleme dalgası ve oynatma denetimleri (örnek parçayla)](ekran/muzik-panel.png) |
 
+![Ekran görüntüsü aracı: alan, ekran ve serbest seçim, kayıt, kopyala, düzenle, OCR](ekran/ekran-goruntusu.png)
+
 ## İçindekiler
 
 - [Ne var, ne yok](#ne-var-ne-yok)
