@@ -6,9 +6,15 @@ Lenovo ThinkBook 16p'deki Arch Linux masaüstüm: Lua ile yazılmış Hyprland a
 
 ![Masaüstü: Dux çubuğu, sol düzen paneli, Bluetooth yörünge widget'ı ve Depthscape derinlikli duvar kâğıdı](ekran/masaustu.png)
 
+![Döşeli pencereler, sol kenardaki düzen paneli ve cava](ekran/pencereler.png)
+
 | Sağ panel (dashboard) | Kulaklık paneli |
 |---|---|
 | ![Sağ panel: hava, profil, takvim, sistem kaynakları, medya, ses ve parlaklık](ekran/sag-panel.png) | ![Kulaklık paneli: surround, sinema, bass boost ve stereo profilleri](ekran/kulaklik-panel.png) |
+
+| Müzik paneli |
+|---|
+| ![Müzik paneli: kapak, ilerleme dalgası ve oynatma denetimleri (örnek parçayla)](ekran/muzik-panel.png) |
 
 ## İçindekiler
 
