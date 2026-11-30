@@ -4,7 +4,11 @@ Lenovo ThinkBook 16p'deki Arch Linux masaüstüm: Lua ile yazılmış Hyprland a
 
 *My Arch Linux + Hyprland desktop: a Lua Hyprland config, seven Quickshell panels written from scratch, my own patches for the Dux (DankMaterialShell) shell, and the scripts that tie it together.*
 
-![Sağ panel: hava, profil, takvim, sistem kaynakları, medya, ses ve parlaklık](ekran/sag-panel.png)
+![Masaüstü: Dux çubuğu, sol düzen paneli, Bluetooth yörünge widget'ı ve Depthscape derinlikli duvar kâğıdı](ekran/masaustu.png)
+
+| Sağ panel (dashboard) | Kulaklık paneli |
+|---|---|
+| ![Sağ panel: hava, profil, takvim, sistem kaynakları, medya, ses ve parlaklık](ekran/sag-panel.png) | ![Kulaklık paneli: surround, sinema, bass boost ve stereo profilleri](ekran/kulaklik-panel.png) |
 
 ## İçindekiler
 
