@@ -1,0 +1,81 @@
+--- a/qml/DepthDaemon.qml	2026-11-13 04:17:13.173999376 +0300
++++ b/qml/DepthDaemon.qml	2026-11-13 04:37:34.665048277 +0300
+@@ -34,7 +34,7 @@
+     readonly property bool widgetsEnabled: pluginData.widgetsEnabled ?? true
+     readonly property int thresholdPercent: pluginData.threshold ?? 30
+     readonly property int featherPercent: pluginData.feather ?? 8
+-    readonly property string modelType: "small"
++    readonly property string modelType: "small" // laptop: base/large ile 3B "ön plan bulunamadı" verdi; küçük model çalışıyor
+ 
+     // Canvas-follows-workspace (parallax). Percentages in settings, fractions
+     // here. Defaults: 5% vertical step, 6% horizontal step, 25% travel. The
+@@ -48,7 +48,27 @@
+     // stays (it is woven through the canvas math) but nothing turns it on.
+     readonly property bool parallaxEnabled: pluginData.parallaxEnabled ?? false
+     readonly property bool spatialEnabled: pluginData.spatialEnabled ?? false
+-    readonly property string spatialModel: "isnet-anime"
++    // laptop: karakter ayırma modeli duvar kâğıdı başına (~/.config/depthscape-matte.json, `depth-model foto|anime`)
++    property var matteMap: ({})
++    readonly property string spatialModel: {
++        const scr = Quickshell.screens && Quickshell.screens.length ? Quickshell.screens[0].name : "";
++        const yol = scr !== "" ? root.wallpaperFor(scr) : "";
++        return (yol !== "" && root.matteMap[yol]) ? root.matteMap[yol] : "isnet-anime";
++    }
++    Process { id: matteYazici }
++    FileView {
++        path: Quickshell.env("HOME") + "/.config/depthscape-matte.json"
++        watchChanges: true
++        onFileChanged: reload()
++        onLoaded: { try { root.matteMap = JSON.parse(text()) || {}; } catch (e) { root.matteMap = {}; } }
++    }
++    onSpatialModelChanged: Qt.callLater(() => {
++        const sig = root.allParametersSignature();
++        if (root._lastParametersSignature !== "" && sig !== root._lastParametersSignature) {
++            root._lastParametersSignature = sig;
++            root.syncParameters();
++        }
++    })
+     // Runtime-only: advanced controls are exposed only after an explicit CLI
+     // command and reset to production defaults after the shell restarts.
+     readonly property int parallaxStepPercent: pluginData.parallaxStep ?? 5
+@@ -886,8 +906,21 @@
+                 "elapsedMs": parsed.elapsedMs || 0,
+                 "cacheHit": parsed.splitCacheHit === true
+             });
+-            if (parsed.spatialError)
++            if (parsed.spatialError) {
+                 console.warn("Depthscape: spatial wallpaper unavailable: " + parsed.spatialError);
++                // laptop: anime modeli karakter bulamazsa bu duvar kâğıdı için genel modele (BiRefNet)
++                // geç ve hatırla; dosya değişince FileView → spatialModel → yeniden işleme.
++                const yol = (job && job.wallpaper) ? job.wallpaper : "";
++                if (yol !== "" && root.spatialModel === "isnet-anime" && !root.matteMap[yol]) {
++                    const m = Object.assign({}, root.matteMap);
++                    m[yol] = "birefnet";
++                    root.matteMap = m;
++                    matteYazici.command = ["sh", "-c", 'printf %s "$1" > "$2.tmp" && mv "$2.tmp" "$2"', "sh",
++                        JSON.stringify(m, null, 2), Quickshell.env("HOME") + "/.config/depthscape-matte.json"];
++                    matteYazici.running = true;
++                    console.info("Depthscape: anime modeli başarısız, genel modele geçiliyor: " + yol);
++                }
++            }
+             if (parsed.spatialError || (typeof parsed.spatialWarning === "string"
+                     && parsed.spatialWarning.startsWith("IS-Net Anime")
+                     && parsed.spatialWarning.indexOf("unavailable") !== -1)) {
+@@ -1986,7 +2019,7 @@
+     Timer {
+         id: revealWatchdog
+ 
+-        running: root.surfacesMapped && !root.revealedOnce && CompositorService.isNiri
++        running: root.surfacesMapped && !root.revealedOnce && (CompositorService.isNiri || CompositorService.isHyprland)
+         interval: 200
+         repeat: true
+         triggeredOnStart: true
+@@ -2029,7 +2062,7 @@
+     Loader {
+         id: surfaceLoader
+ 
+-        active: root.surfacesMapped && CompositorService.isNiri
++        active: root.surfacesMapped && (CompositorService.isNiri || CompositorService.isHyprland) // laptop: Hyprland denemesi
+         sourceComponent: Component {
+             Variants {
+                 model: (Quickshell.screens || []).filter(screen => !root.usesNativeWallpaper(screen.name))

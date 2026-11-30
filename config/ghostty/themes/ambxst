@@ -1,0 +1,26 @@
+cursor-color = e9e0e7
+cursor-text = cec3ce
+
+foreground = e9e0e7
+background = 0f0c10
+background-opacity = 1
+selection-foreground = 382c3e
+selection-background = d3c0d8
+
+palette = 0=1e1a20
+palette = 1=ffb2b9
+palette = 2=95d5a7
+palette = 3=dec56e
+palette = 4=e1b8f5
+palette = 5=e9b5ee
+palette = 6=82d3e2
+palette = 7=978e98
+palette = 8=3b363b
+palette = 9=ffccd0
+palette = 10=a7dcb6
+palette = 11=e3cd83
+palette = 12=e1d6fe
+palette = 13=efcaf3
+palette = 14=97dae7
+palette = 15=e9e0e7
+

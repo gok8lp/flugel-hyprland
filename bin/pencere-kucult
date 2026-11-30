@@ -1,0 +1,88 @@
+#!/bin/bash
+# pencere-kucult — Pencere küçültme / geri getirme (Dux dock'taki special:kucuk alanıyla tam uyumlu).
+#   aktif : odaktaki pencereyi special:kucuk alanına gönderir
+#   tikla : sol tık bırakılınca çağrılır; imleç Chrome CSD başlık çubuğundaki küçült düğmesindeyse pencereyi gizler
+#   geri  : gizlenenlerden birini geri getirir
+STATE="${XDG_STATE_HOME:-$HOME/.local/state}/pencere-kucult"; LIST="$STATE/liste"
+mkdir -p "$STATE"; touch "$LIST"
+
+mod_ws() { hyprctl dispatch "hl.dsp.window.move({ workspace = \"$1\", window = \"address:$2\", follow = false })" >/dev/null; }
+
+odakla() {
+  local cx cy
+  read -r cx cy < <(hyprctl -j cursorpos | python3 -c "import json,sys;d=json.load(sys.stdin);print(d['x'],d['y'])")
+  hyprctl dispatch "hl.dsp.focus({ window = \"address:$1\" })" >/dev/null
+  hyprctl dispatch "hl.dsp.cursor.move({ x = $cx, y = $cy })" >/dev/null
+}
+
+kucult() { # $1 adres $2 başlık $3 çalışma alanı
+  grep -v "^$1"$'\t' "$LIST" > "$LIST.tmp" 2>/dev/null || true
+  mv "$LIST.tmp" "$LIST" 2>/dev/null || true
+  printf '%s\t%s\t%s\n' "$1" "$3" "$2" >> "$LIST"
+  mod_ws "special:kucuk" "$1"
+}
+
+geri_getir() { # $1 adres
+  local satir ws
+  if satir=$(grep -m1 "^$1"$'\t' "$LIST"); then
+    ws=$(cut -f2 <<<"$satir")
+    grep -v "^$1"$'\t' "$LIST" > "$LIST.tmp"; mv "$LIST.tmp" "$LIST"
+  else
+    ws=$(hyprctl -j activeworkspace | python3 -c "import json,sys;print(json.load(sys.stdin)['name'])")
+  fi
+  hyprctl dispatch "hl.dsp.window.move({ workspace = \"$ws\", window = \"address:$1\", follow = true })" >/dev/null
+  odakla "$1"
+}
+
+case "$1" in
+  aktif)
+    read -r adr ws baslik < <(hyprctl -j activewindow | python3 -c "
+import json,sys
+c=json.load(sys.stdin)
+if c and c.get('address'):
+    print(c['address'], c.get('workspace',{}).get('name','1'), (c.get('title') or '-').replace('\t',' '), sep='\t')
+")
+    [ -n "$adr" ] && kucult "$adr" "$baslik" "$ws"
+    ;;
+  tikla)
+    # Chrome ve Claude masaüstü başlık çubuğu düğmeleri (imleç konumuna göre, mantıksal piksel):
+    #   küçült -> special:kucuk; büyüt -> Hyprland "maximized" aç/kapat (2026-11-29, Claude).
+    # Uygulamaların kendi büyütme isteği hyprland/ozel-alanlar.lua içinde yok sayılıyor; yoksa geri alınamıyordu.
+    read -r cx cy < <(hyprctl -j cursorpos | python3 -c "import json,sys;d=json.load(sys.stdin);print(d['x'],d['y'])")
+    hyprctl -j clients | python3 -c "
+import json,sys
+cx,cy=$cx,$cy
+DUGMELER={  # sınıf: (küçült aralığı, büyüt aralığı) — pencerenin sağ kenarından uzaklık
+    'google-chrome': ((61,89),(33,60)), 'chromium': ((61,89),(33,60)), 'Google-chrome': ((61,89),(33,60)),
+    'com.anthropic.Claude': ((78,106),(45,77)),
+}
+for c in json.load(sys.stdin):
+    if c['class'] not in DUGMELER or not c['mapped'] or c['hidden'] or c['workspace']['name'].startswith('special'): continue
+    x,y=c['at']; w,h=c['size']
+    rx=x+w-cx; ry=cy-y
+    if not (x<=cx<=x+w and 0<=ry<=40): continue
+    (k1,k2),(b1,b2)=DUGMELER[c['class']]
+    if k1<=rx<=k2 and c['class']!='com.anthropic.Claude':
+        print('kucult',c['address'],c['workspace']['name'],c['title'].replace('\t',' '),sep='\t'); break
+    if b1<=rx<=b2:
+        print('buyut',c['address'],'-','-',sep='\t'); break
+" | while IFS=$'\t' read -r is adr ws baslik; do
+      case "$is" in
+        kucult) kucult "$adr" "$baslik" "$ws" ;;
+        buyut)  hyprctl dispatch "hl.dsp.window.fullscreen({ mode = \"maximized\", action = \"toggle\", window = \"address:$adr\" })" >/dev/null ;;
+      esac
+    done ;;
+  geri)
+    # Önce special:kucuk içindeki pencereleri kontrol et
+    adr=$(hyprctl -j clients | python3 -c "
+import json,sys
+cl=[c for c in json.load(sys.stdin) if c.get('workspace',{}).get('name')=='special:kucuk']
+print(cl[-1]['address'] if cl else '')
+")
+    if [ -n "$adr" ]; then
+      geri_getir "$adr"
+    else
+      notify-send -a pencere-kucult "Küçültülmüş pencere yok" 2>/dev/null
+    fi ;;
+  *) echo "kullanım: $0 aktif|tikla|geri" >&2; exit 2 ;;
+esac

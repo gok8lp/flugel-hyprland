@@ -1,0 +1,19 @@
+#!/usr/bin/env python3
+# Alt+Tab: normal çalışma alanlarındaki tüm pencereler arasında sırayla geçer.
+# Pencere başka çalışma alanındaysa oraya gider; sona gelince ilk pencereye döner. "geri" ile ters yön.
+import json, subprocess, sys
+
+def hc(*a):
+    return subprocess.run(["hyprctl", *a], capture_output=True, text=True).stdout
+
+pencereler = [p for p in json.loads(hc("clients", "-j") or "[]")
+              if p.get("mapped", True) and not p.get("hidden") and p["workspace"].get("id", 0) > 0]
+if not pencereler:
+    sys.exit(0)
+pencereler.sort(key=lambda p: (p["workspace"]["id"], p["at"][0], p["at"][1]))
+aktif = json.loads(hc("activewindow", "-j") or "{}").get("address")
+adresler = [p["address"] for p in pencereler]
+yon = -1 if len(sys.argv) > 1 and sys.argv[1] == "geri" else 1
+i = adresler.index(aktif) if aktif in adresler else -1
+hedef = adresler[(i + yon) % len(adresler)]
+hc("dispatch", f"hl.dsp.focus({{window='address:{hedef}'}})")

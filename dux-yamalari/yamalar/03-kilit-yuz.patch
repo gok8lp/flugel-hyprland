@@ -1,0 +1,11 @@
+--- a/assets/pam/fprint	2026-11-29 15:40:30.731567245 +0300
++++ b/assets/pam/fprint	2026-11-29 15:40:30.750918542 +0300
+@@ -3,6 +3,8 @@
+ # timeout bounds how long a stuck fprintd session can hold the reader.
+ # Modules/Lock/Pam.qml mirrors the value in sessionTimeoutMs to tell an expiry
+ # apart from a device fault; change both together.
++# dux-ozel: kilit ekranı açılınca önce yüz (Howdy, ~4 sn), tanımazsa parmak izi
++auth    sufficient  pam_howdy.so
+ auth    required    pam_fprintd.so  max-tries=1 timeout=90
+ account required    pam_permit.so
+ password required   pam_deny.so

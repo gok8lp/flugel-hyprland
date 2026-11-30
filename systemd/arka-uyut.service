@@ -1,0 +1,10 @@
+[Unit]
+Description=Pildeyken gizli alandaki uygulamaları dondur (arka-uyut)
+After=graphical-session.target
+
+[Service]
+ExecStart=%h/.local/bin/arka-uyut
+# Ne olursa olsun durunca donmuş uygulamaları uyandır
+ExecStopPost=%h/.local/bin/arka-uyut coz
+Restart=on-failure
+RestartSec=5

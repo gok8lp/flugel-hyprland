@@ -1,0 +1,41 @@
+--- taban/Modules/Lock/Widgets/LockAuthWidget.qml	2002-10-27 21:29:39.000000000 +0200
++++ ui/Modules/Lock/Widgets/LockAuthWidget.qml	2026-11-27 21:27:46.166259239 +0300
+@@ -674,6 +674,24 @@
+                         cursorPosition = pos;
+                     }
+ 
++                    // dux-ozel 2026-11-27: kilit yüzeyi NumLock durumunu kaçırınca sayı tuş
++                    // takımı Home/End/ok tuşu gibi geliyor ve parolaya rakam yazılmıyordu.
++                    // Parola alanında tuş takımının rakam tuşları her zaman rakam yazar.
++                    // Anahtar: Wayland tarama kodu (evdev + 8).
++                    readonly property var keypadDigits: ({
++                            "79": "7", "80": "8", "81": "9",
++                            "83": "4", "84": "5", "85": "6",
++                            "87": "1", "88": "2", "89": "3",
++                            "90": "0"
++                        })
++
++                    function keypadDigit(event) {
++                        if (event.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier))
++                            return "";
++                        const rakam = keypadDigits[String(event.nativeScanCode)];
++                        return rakam === undefined ? "" : rakam;
++                    }
++
+                     function isPrintableText(value) {
+                         if (value.length === 0)
+                             return false;
+@@ -795,6 +813,13 @@
+                             }
+                         }
+ 
++                        const rakam = keypadDigit(event);
++                        if (rakam !== "") {
++                            insertText(rakam);
++                            event.accepted = true;
++                            return;
++                        }
++
+                         switch (event.key) {
+                         case Qt.Key_Return:
+                         case Qt.Key_Enter:

@@ -1,0 +1,8 @@
+# 2026-11-29 (Claude): Intel yonga aygıtları ve NVMe için PCI çalışma zamanı güç yönetimi (powertop önerisi).
+# Bilerek dışarıda: Wi-Fi (00:14.3, VPN gecikmesi), LPC/eSPI (00:1f.0, klavye/EC), USB ve I2C (touchpad, mouse).
+ACTION=="add", SUBSYSTEM=="pci", KERNEL=="0000:00:12.0", ATTR{power/control}="auto"
+ACTION=="add", SUBSYSTEM=="pci", KERNEL=="0000:00:08.0", ATTR{power/control}="auto"
+ACTION=="add", SUBSYSTEM=="pci", KERNEL=="0000:00:0a.0", ATTR{power/control}="auto"
+ACTION=="add", SUBSYSTEM=="pci", KERNEL=="0000:00:04.0", ATTR{power/control}="auto"
+ACTION=="add", SUBSYSTEM=="pci", KERNEL=="0000:00:00.0", ATTR{power/control}="auto"
+ACTION=="add", SUBSYSTEM=="pci", KERNEL=="0000:06:00.0", ATTR{power/control}="auto"

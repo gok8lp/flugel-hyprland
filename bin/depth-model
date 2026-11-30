@@ -1,0 +1,48 @@
+#!/usr/bin/env python3
+"""depth-model — Depthscape'in karakter ayırma (matte) modelini duvar kâğıdı başına seçer.
+  depth-model foto    : şimdiki duvar kâğıdı fotoğraf → BiRefNet (genel, en iyi kalite)
+  depth-model anime   : şimdiki duvar kâğıdı anime/çizim → IS-Net Anime (varsayılan)
+  depth-model         : şimdiki seçimi yazar
+Kayıt: ~/.config/depthscape-matte.json  {"<duvar kâğıdı yolu>": "birefnet" | "isnet-anime"}
+Depthscape (yamalı DepthDaemon.qml) bu dosyayı izler; değişince duvar kâğıdını yeniden işler."""
+import json, os, sys
+
+KAYIT = os.path.expanduser("~/.config/depthscape-matte.json")
+SESSION = os.path.expanduser("~/.local/state/dms/session.json")
+MODEL = {"foto": "birefnet", "anime": "isnet-anime"}
+
+
+def oku():
+    try:
+        return json.load(open(KAYIT))
+    except Exception:
+        return {}
+
+
+def main():
+    try:
+        duvar = json.load(open(SESSION)).get("wallpaperPath") or ""
+    except Exception:
+        duvar = ""
+    if not duvar:
+        sys.exit("duvar kâğıdı bulunamadı")
+    k = oku()
+    if len(sys.argv) < 2:
+        print(f"{os.path.basename(duvar)}: {k.get(duvar, 'isnet-anime')}")
+        return
+    secim = sys.argv[1]
+    if secim not in MODEL:
+        sys.exit("kullanım: depth-model [foto|anime]")
+    if secim == "anime":
+        k.pop(duvar, None)
+    else:
+        k[duvar] = MODEL[secim]
+    tmp = KAYIT + ".tmp"
+    with open(tmp, "w") as f:
+        json.dump(k, f, indent=2, ensure_ascii=False)
+    os.replace(tmp, KAYIT)
+    print(f"{os.path.basename(duvar)} → {MODEL[secim]}")
+
+
+if __name__ == "__main__":
+    main()

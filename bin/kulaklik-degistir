@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+# Varsayılan ses çıkışını sırayla değiştirir: G633 → Galaxy Buds (bağlıysa) → Laptop hoparlörü.
+# G633 için en son kullanılan efekt (headset_bass/surround/cinema veya düz) hatırlanır.
+# Kullanım: kulaklik-degistir [g633|buds|hoparlor]   (argümansız: sıradakine geç)
+set -u
+
+durum="${XDG_STATE_HOME:-$HOME/.local/state}/kulaklik-g633"
+g633_ham="alsa_output.usb-Logitech_Logitech_G633_Gaming_Headset_00000000-00.analog-stereo"
+
+sinkler=$(pactl list short sinks | cut -f2)
+var() { grep -qxF "$1" <<<"$sinkler"; }
+
+simdiki=$(pactl get-default-sink)
+case "$simdiki" in
+    headset_bass|headset_surround|headset_cinema|"$g633_ham") echo "$simdiki" > "$durum" ;;
+esac
+
+g633=$(cat "$durum" 2>/dev/null || echo headset_bass)
+var "$g633" || g633=headset_bass
+var "$g633" || g633="$g633_ham"
+var "$g633" || g633=""
+buds=$(grep -m1 '^bluez_output\.' <<<"$sinkler")
+hoparlor=$(grep -m1 'Speaker__sink$' <<<"$sinkler")
+
+adlar=() hedefler=()
+[ -n "$g633" ]     && { adlar+=("G633 kulaklık"); hedefler+=("$g633"); }
+[ -n "$buds" ]     && { adlar+=("Galaxy Buds");   hedefler+=("$buds"); }
+[ -n "$hoparlor" ] && { adlar+=("Laptop hoparlörü"); hedefler+=("$hoparlor"); }
+[ ${#hedefler[@]} -eq 0 ] && { notify-send -a Ses "Ses çıkışı" "Uygun çıkış bulunamadı"; exit 1; }
+
+sec=-1
+case "${1:-}" in
+    g633) [ -n "$g633" ] && sec=0 ;;
+    buds) for i in "${!hedefler[@]}"; do [ "${hedefler[$i]}" = "$buds" ] && [ -n "$buds" ] && sec=$i; done ;;
+    hoparlor) for i in "${!hedefler[@]}"; do [ "${hedefler[$i]}" = "$hoparlor" ] && [ -n "$hoparlor" ] && sec=$i; done ;;
+    "")
+        su_an=-1
+        for i in "${!hedefler[@]}"; do
+            h="${hedefler[$i]}"
+            if [ "$h" = "$simdiki" ] || { [ "$h" = "$g633" ] && grep -qxF "$simdiki" <<<"headset_bass
+headset_surround
+headset_cinema
+$g633_ham"; }; then su_an=$i; fi
+        done
+        sec=$(( (su_an + 1) % ${#hedefler[@]} )) ;;
+esac
+[ "$sec" -lt 0 ] && { notify-send -a Ses "Ses çıkışı" "'$1' şu an bağlı değil"; exit 1; }
+
+pactl set-default-sink "${hedefler[$sec]}"
+notify-send -a Ses -h string:x-canonical-private-synchronous:kulaklik -i audio-headphones \
+    "Ses çıkışı: ${adlar[$sec]}" "Super+Alt+K ile sıradakine geç"

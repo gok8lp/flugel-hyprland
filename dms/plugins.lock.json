@@ -1,0 +1,130 @@
+{
+  "lockfileVersion": 1,
+  "plugins": {
+    "aiOverviewControl": {
+      "repo": "https://github.com/bernardopg/AiOverviewControl",
+      "commit": "c431a5f54eaf8a9714fcd11c6d689173329c135b"
+    },
+    "bongoCat": {
+      "repo": "https://github.com/hthienloc/dms-plugins",
+      "path": "bongoCat",
+      "commit": "a3b11f9ed8525a4178f5b0987669342737c361ec"
+    },
+    "calculator": {
+      "repo": "https://github.com/rochacbruno/DankCalculator",
+      "commit": "a27b80ad8c3dd42da11af83461674fb362817515"
+    },
+    "claudeCodeUsage": {
+      "repo": "https://github.com/titeya/dms-claudecode",
+      "commit": "d83dd137ee68480b85c733f5920fa24e6f9904b5"
+    },
+    "dankAlbumWidget": {
+      "repo": "https://github.com/kmf/dank-album-widget",
+      "commit": "433d85bf6309e155f23c626590bf1f3f579d2770"
+    },
+    "dankAudioVisualizer": {
+      "repo": "https://github.com/odtgit/DankAudioVisualizer",
+      "commit": "25424e8d570e000f4ab086c9e5e1122180861a65"
+    },
+    "dankHyprlandWindows": {
+      "repo": "https://github.com/duxlabs-dev/dux-plugins",
+      "path": "DankHyprlandWindows",
+      "commit": "7a964dad725964550734e43dbbcf88c72829d847"
+    },
+    "dankKDEConnect": {
+      "repo": "https://github.com/duxlabs-dev/dux-plugins",
+      "path": "DankKDEConnect",
+      "commit": "7a964dad725964550734e43dbbcf88c72829d847"
+    },
+    "dankObsidian": {
+      "repo": "https://github.com/Samoggino/dankObsidian",
+      "commit": "a31c335d2ba83921fdc105ab3128d5cf3ca3d8cc"
+    },
+    "dankscale": {
+      "repo": "https://github.com/dwright134/dms-dankscale",
+      "commit": "fb21277e45a2c77eeb53de48a2008f07ea6892aa"
+    },
+    "depthscape": {
+      "repo": "https://github.com/Tz-slayer/depthscape",
+      "commit": "ebd0de76ecde4d4f20163f0aae0e5fe4fe2efe4f"
+    },
+    "emojiLauncher": {
+      "repo": "https://github.com/devnullvoid/dms-emoji-launcher",
+      "commit": "fc385900e6df292f0a7e5bdda4e3e37169897d7c"
+    },
+    "enderPulse": {
+      "repo": "https://github.com/iquantecho/enderpulse",
+      "commit": "0fa18df25c3b73119bc39e845c7b982286461903"
+    },
+    "materialWeather": {
+      "repo": "https://github.com/notsopreety/materialWeather",
+      "commit": "06d047c1f98c8f8248a440415eb9ff1d5fe1f49a"
+    },
+    "modernClock": {
+      "repo": "https://github.com/beefsizzle/ModernClockDMS",
+      "commit": "0d11d9fb560547a2589d59e456598f7c94847bae"
+    },
+    "neteaseLyrics": {
+      "repo": "https://github.com/mijiaoqvq/dms-netease-lyrics",
+      "commit": "a7251c480327073b776ebf67ad2dc054076dc766"
+    },
+    "networkIndicator": {
+      "repo": "https://github.com/gemb0-0/Network-Indicator.git",
+      "commit": "7f5062350532495063e6c281e947d90cfecbeb37"
+    },
+    "openOrpheusLyrics": {
+      "repo": "https://github.com/FengYing1314/dms-open-orpheus-lyrics",
+      "commit": "2a218acfe6d200e0eb8b70da85bdda3ecbc3c0a3"
+    },
+    "orbitBluetooth": {
+      "repo": "https://github.com/lung595/orbitBluetooth",
+      "commit": "ddca6ce9ab62273569b870c55659d9f2dfb97ae7"
+    },
+    "quickCapture": {
+      "repo": "https://github.com/hthienloc/dms-plugins",
+      "path": "quickCapture",
+      "commit": "a3b11f9ed8525a4178f5b0987669342737c361ec"
+    },
+    "recentFiles": {
+      "repo": "https://github.com/gouwazi/dms-recent-files",
+      "commit": "15010449df58ffec4f85acd48f8ee1145de31a1a"
+    },
+    "screenCapture": {
+      "repo": "https://github.com/crowforkotlin/dms-screen-capture",
+      "commit": "0d68fee1d23bd1fe0e5a0ffabda7d7fd1d07f0e8"
+    },
+    "screenCaptureToolbar": {
+      "repo": "https://github.com/JDKamalakar/DMS-ScreenCapture_Toolbar",
+      "commit": "ee2050e6398bbd1a0fc56df9bbd0468944e87aec"
+    },
+    "screenRecorderX": {
+      "repo": "https://github.com/crowforkotlin/dms-screen-recorder",
+      "commit": "c4bdebe42ff481417daf75e0c0d5e9c8cf2714ef"
+    },
+    "smartTimer": {
+      "repo": "https://github.com/lung595/Sands",
+      "commit": "0f49779d5c96c38b8d983f6833031e17581e2005"
+    },
+    "sshConnections": {
+      "repo": "https://github.com/merdely/dms-plugins",
+      "path": "sshConnections",
+      "commit": "b45d16f30f56c16371d93ecf54c3d0b4c23a24a5"
+    },
+    "stickyNotes": {
+      "repo": "https://github.com/iSparsh/dms-stickynotes",
+      "commit": "4db2cfceda85d1ab7b143d47883226c7bb344b71"
+    },
+    "tailscaleDashboard": {
+      "repo": "https://github.com/HotcocoaCanary/Canary-DMS-TailscaleDashboard",
+      "commit": "48b5aa68c69d82434110d2bd1332f82f6fe735c4"
+    },
+    "usbManager": {
+      "repo": "https://github.com/NordicsSys/dms-usb-manager",
+      "commit": "483d97c108314b1cf0c5df62141517e79636d937"
+    },
+    "wallpaperCarousel": {
+      "repo": "https://github.com/motor-dev/wallpaperCarousel",
+      "commit": "0ed803b40736359d3b32aa9cd3aaf342b3695759"
+    }
+  }
+}

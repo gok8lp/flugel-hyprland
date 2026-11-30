@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+# dynamic-cursors eklentisini yükler. Hyprland güncellenince eklenti
+# "version mismatch" verip yüklenemiyordu (açılışta sağ üstte hata).
+# Uyumsuzsa kurulu Hyprland başlıklarıyla yeniden derleyip yükler.
+# Hyprland açılışında user.lua çağırır. Claude, 2026-11-27.
+set -uo pipefail
+
+KAYNAK="$HOME/.local/src/hypr-dynamic-cursors"
+HEDEF="$HOME/.local/share/hypr/plugins/dynamic-cursors.so"
+
+yukle() {
+    hyprctl plugin load "$HEDEF" 2>&1
+}
+
+ayarla() {
+    hyprctl eval 'hl.config({ plugin = { dynamic_cursors = { enabled = true, mode = "tilt" } } })' >/dev/null
+}
+
+sonuc="$(yukle)"
+if [ "$sonuc" = "ok" ]; then
+    ayarla
+    exit 0
+fi
+
+if ! make -C "$KAYNAK" clean >/dev/null || ! make -C "$KAYNAK" -j"$(nproc)" >/dev/null 2>&1; then
+    notify-send -a Hyprland -u critical "İmleç eklentisi derlenemedi" "$KAYNAK içinde make çalıştırıp hataya bakın."
+    exit 1
+fi
+install -m 755 "$KAYNAK/out/dynamic-cursors.so" "$HEDEF"
+
+if [ "$(yukle)" = "ok" ]; then
+    ayarla
+    notify-send -a Hyprland "İmleç eklentisi yenilendi" "dynamic-cursors yeni Hyprland sürümü için derlendi."
+fi

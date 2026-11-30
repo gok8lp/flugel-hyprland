@@ -1,0 +1,7 @@
+# Claude, 20261115-002007: tuigreet -> dms-greeter (Dux). Eskisi: config.toml.claude-oncesi-20261115-002007
+[terminal]
+vt = 1
+
+[default_session]
+command = "/usr/bin/dms-greeter --command hyprland -C /etc/greetd/dms-hypr.lua --cache-dir /var/cache/dms-greeter"
+user = "greeter"

@@ -1,0 +1,10 @@
+#!/bin/sh
+# Chrome draws on the Intel iGPU; decode video there too (intel-media-driver / iHD).
+# Hyprland exports LIBVA_DRIVER_NAME=nvidia globally, which made Chrome decode on NVIDIA and fail to import frames on Intel.
+unset DRI_PRIME NVD_BACKEND __NV_PRIME_RENDER_OFFLOAD __GLX_VENDOR_LIBRARY_NAME __VK_LAYER_NV_optimus __EGL_VENDOR_LIBRARY_FILENAMES
+export LIBVA_DRIVER_NAME=iHD
+# systemd-run / user-service launches lack XDG_SESSION_TYPE, which makes Chrome fall back to XWayland (wrong scaling).
+if [ -n "$WAYLAND_DISPLAY" ] && [ -z "$XDG_SESSION_TYPE" ]; then
+  export XDG_SESSION_TYPE=wayland
+fi
+exec /usr/bin/google-chrome-stable "$@"

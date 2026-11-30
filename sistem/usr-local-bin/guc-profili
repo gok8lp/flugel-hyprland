@@ -1,0 +1,34 @@
+#!/bin/sh
+# 2026-11-29 (Claude): Pildeyken güç tasarrufu, prizdeyken dengeli profil (power-profiles-daemon).
+# udev (şarj kablosu tak/çıkar) ve açılıştaki guc-profili.service çağırır.
+AC=0
+# Yalnız priz (Mains) ve USB-C kaynakları; mouse pili gibi "Battery" türleri sayılmaz
+for d in /sys/class/power_supply/*; do
+    case "$(cat "$d/type" 2>/dev/null)" in Mains|USB|USB_C|USB_PD) ;; *) continue ;; esac
+    [ "$(cat "$d/online" 2>/dev/null)" = "1" ] && AC=1
+done
+if [ "$AC" = "1" ]; then HEDEF=balanced; else HEDEF=power-saver; fi
+[ "$(powerprofilesctl get 2>/dev/null)" = "$HEDEF" ] || powerprofilesctl set "$HEDEF"
+logger -t guc-profili "AC=$AC -> $HEDEF"
+
+# 2026-11-29 (Claude): Pilde ekran parlaklığı en fazla %50 (ölçüm: %81 -> %50 yaklaşık 1,5 W tasarruf).
+# Prize takınca, kullanıcı pildeyken parlaklığı değiştirmediyse eski değere döner.
+KAYIT=/var/lib/guc-profili; mkdir -p "$KAYIT"
+SINIR=50
+command -v brightnessctl >/dev/null || exit 0
+SIMDI=$(brightnessctl -c backlight g); MAKS=$(brightnessctl -c backlight m)
+if [ "$AC" = "0" ]; then
+    HEDEF_D=$((MAKS * SINIR / 100))
+    if [ "$SIMDI" -gt "$HEDEF_D" ]; then
+        echo "$SIMDI $HEDEF_D" > "$KAYIT/parlaklik"   # eski değer, bizim koyduğumuz değer
+        brightnessctl -q -c backlight s "$HEDEF_D"
+        logger -t guc-profili "parlaklık $SIMDI -> $HEDEF_D (pil)"
+    fi
+elif [ -f "$KAYIT/parlaklik" ]; then
+    read -r ESKI KONAN < "$KAYIT/parlaklik"
+    if [ "$SIMDI" = "$KONAN" ]; then
+        brightnessctl -q -c backlight s "$ESKI"
+        logger -t guc-profili "parlaklık $SIMDI -> $ESKI (priz)"
+    fi
+    rm -f "$KAYIT/parlaklik"
+fi

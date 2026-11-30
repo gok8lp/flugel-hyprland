@@ -1,0 +1,7 @@
+#!/bin/sh
+# 2026-11-27 Claude: Dolphin'i siyah ama okunur temayla (qt6ct + FlugelSiyah) açar.
+# Oturumun geri kalanı GTK temasını kullanır; yalnız Dolphin etkilenir.
+# Geri almak için bu dosyayı sil.
+export QT_QPA_PLATFORMTHEME=qt6ct
+export QT_QPA_PLATFORMTHEME_QT6=qt6ct
+exec /usr/bin/dolphin "$@"

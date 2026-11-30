@@ -1,0 +1,151 @@
+--- a/Modules/Lock/LockSurface.qml	2026-11-29 15:45:43.809275065 +0300
++++ b/Modules/Lock/LockSurface.qml	2026-11-29 15:45:43.810860170 +0300
+@@ -19,6 +19,64 @@
+     signal passwordChanged(string newPassword)
+     signal unlockRequested
+ 
++    // dux-ozel: açılış/kapanış animasyonu. 0 = gizli, 1 = tam görünür.
++    // Kapanışta animasyon bittikten sonra kilit bırakılır; doğrulama zaten geçmiştir.
++    property real gorunurluk: 0
++    property bool cikisOynuyor: false
++
++    onCikisOynuyorChanged: {
++        if (cikisOynuyor) {
++            girisAnim.stop();
++            cikisGorselAnim.restart();
++        }
++    }
++
++    NumberAnimation {
++        id: cikisGorselAnim
++        target: root
++        property: "gorunurluk"
++        to: 0
++        duration: 280
++        easing.type: Easing.InCubic
++    }
++
++    NumberAnimation {
++        id: girisAnim
++        target: root
++        property: "gorunurluk"
++        to: 1
++        duration: 420
++        easing.type: Easing.OutCubic
++    }
++
++    SequentialAnimation {
++        id: cikisAnim
++        NumberAnimation {
++            target: root
++            property: "gorunurluk"
++            to: 0
++            duration: 280
++            easing.type: Easing.InCubic
++        }
++        ScriptAction {
++            script: root.unlockRequested()
++        }
++    }
++
++    function girisBaslat() {
++        cikisAnim.stop();
++        cikisGorselAnim.stop();
++        root.gorunurluk = 0;
++        girisAnim.restart();
++    }
++
++    function cikisBaslat() {
++        if (cikisAnim.running)
++            return;
++        girisAnim.stop();
++        cikisAnim.start();
++    }
++
+     HoverHandler {
+         enabled: root.pam.awaitingActivityRetry
+         onPointChanged: root.pam.retryFprintOnActivity()
+@@ -57,11 +115,13 @@
+         screenName: root.screenName
+         enabled: !videoScreensaver.active
+         focus: !videoScreensaver.active
+-        opacity: videoScreensaver.active ? 0 : 1
+-        onUnlockRequested: root.unlockRequested()
++        opacity: (videoScreensaver.active ? 0 : 1) * root.gorunurluk
++        scale: 1.04 - 0.04 * root.gorunurluk
++        onUnlockRequested: root.cikisBaslat()
+         onPasswordEdited: text => root.passwordChanged(text)
+ 
+         Behavior on opacity {
++            enabled: !girisAnim.running && !cikisAnim.running && !cikisGorselAnim.running
+             NumberAnimation {
+                 duration: 200
+             }
+@@ -75,10 +135,15 @@
+         onDismissed: Qt.callLater(() => lockContent.focusPasswordField())
+     }
+ 
+-    Component.onCompleted: forceActiveFocus()
++    Component.onCompleted: {
++        forceActiveFocus();
++        if (isLocked)
++            girisBaslat();
++    }
+ 
+     onIsLockedChanged: {
+         if (isLocked) {
++            girisBaslat();
+             forceActiveFocus();
+             lockContent.resetLockState();
+             if (SettingsData.lockScreenVideoEnabled) {
+--- a/Modules/Lock/Lock.qml	2026-11-29 15:45:43.807608340 +0300
++++ b/Modules/Lock/Lock.qml	2026-11-29 15:45:43.810790978 +0300
+@@ -158,6 +158,9 @@
+     }
+ 
+     function lock() {
++        // dux-ozel: bekleyen kapanış animasyonu varsa iptal et; yeniden kilitleme kazanır
++        cikisZamanlayici.stop();
++        cikisOynuyor = false;
+         if (SettingsData.customPowerActionLock?.length > 0) {
+             spawnCustomLocker();
+             return;
+@@ -286,7 +289,27 @@
+         id: sharedPam
+         lockSecured: root.shouldLock && sessionLock.secure
+         buffer: root.sharedPasswordBuffer
+-        onUnlockRequested: root.unlock()
++        onUnlockRequested: root.cikisliAc()
++    }
++
++    // dux-ozel: kilit açılırken önce kapanış animasyonu oynar, sonra kilit bırakılır.
++    // Doğrulama bu noktada geçmiştir; gecikme yalnız görseldir.
++    property bool cikisOynuyor: false
++
++    function cikisliAc() {
++        if (!shouldLock || cikisOynuyor)
++            return;
++        cikisOynuyor = true;
++        cikisZamanlayici.restart();
++    }
++
++    Timer {
++        id: cikisZamanlayici
++        interval: 320
++        onTriggered: {
++            root.cikisOynuyor = false;
++            root.unlock();
++        }
+     }
+ 
+     WlSessionLock {
+@@ -317,7 +340,8 @@
+                 onInputRevealRequested: revealed => root.inputRevealed = revealed
+                 screenName: lockSurface.currentScreenName
+                 isLocked: shouldLock
+-                onUnlockRequested: root.unlock()
++                cikisOynuyor: root.cikisOynuyor
++                onUnlockRequested: root.cikisliAc()
+                 onPasswordChanged: newPassword => {
+                     root.sharedPasswordBuffer = newPassword;
+                 }

@@ -1,0 +1,8 @@
+#!/bin/sh
+# Eski pencere-duzenle çağrılarını sol-panel'in gerçek döşeme motoruna yönlendirir (yüzen pencere yapmaz).
+mod="${1:-oto}"
+case "$mod" in
+  otomatik|oto) exec ~/.config/quickshell/sol-panel/yerlesim.sh oto ;;
+  geri|dose)    exec ~/.config/quickshell/sol-panel/yerlesim.sh dose ;;
+  *)            exec ~/.config/quickshell/sol-panel/yerlesim.sh oto ;;
+esac

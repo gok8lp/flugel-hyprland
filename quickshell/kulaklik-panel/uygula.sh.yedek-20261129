@@ -1,0 +1,12 @@
+#!/bin/sh
+# kullanım: uygula.sh <sink-adı|stereo>
+state="${XDG_DATA_HOME:-$HOME/.local/share}/headset-surround/state"
+hedef="$1"
+if [ "$hedef" = stereo ]; then
+  hedef=$(sed -n 's/^device=//p' "$state" 2>/dev/null)
+  [ -n "$hedef" ] || hedef=$(sed -n 's/^previous_default=//p' "$state" 2>/dev/null)
+fi
+[ -n "$hedef" ] || exit 1
+pactl set-default-sink "$hedef"
+# Açık akışları yeni varsayılana taşı
+pactl list short sink-inputs 2>/dev/null | cut -f1 | while read -r i; do pactl move-sink-input "$i" "$hedef" 2>/dev/null; done

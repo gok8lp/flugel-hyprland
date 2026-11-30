@@ -1,0 +1,112 @@
+{
+    "toggles": {
+        "music": {
+            "spotify": {
+                "enable": true,
+                "match": [
+                    {
+                        "class": "spotify"
+                    },
+                    {
+                        "class": "Spotify"
+                    }
+                ],
+                "command": [
+                    "spotify"
+                ],
+                "move": true
+            },
+            "feishin": {
+                "enable": false
+            },
+            "mpv": {
+                "enable": false
+            }
+        },
+        "communication": {
+            "whatsapp": {
+                "enable": true,
+                "match": [
+                    {
+                        "class": "com.rtosta.zapzap"
+                    }
+                ],
+                "command": [
+                    "zapzap"
+                ],
+                "move": true
+            },
+            "telegram": {
+                "enable": true,
+                "match": [
+                    {
+                        "class": "org.telegram.desktop"
+                    }
+                ],
+                "command": [
+                    "Telegram"
+                ],
+                "move": true
+            },
+            "discord": {
+                "enable": true,
+                "match": [
+                    {
+                        "class": "discord"
+                    },
+                    {
+                        "title": "Discord"
+                    }
+                ],
+                "command": [
+                    "discord"
+                ],
+                "move": true
+            },
+            "signal": {
+                "enable": false
+            },
+            "mullvad": {
+                "enable": false,
+                "match": [
+                    {
+                        "class": "mullvad-vpn"
+                    }
+                ],
+                "command": [
+                    "mullvad-vpn"
+                ],
+                "move": true
+            }
+        },
+        "todo": {
+            "obsidian": {
+                "enable": true,
+                "match": [
+                    {
+                        "class": "obsidian"
+                    }
+                ],
+                "command": [
+                    "obsidian"
+                ],
+                "move": true
+            },
+            "notion": {
+                "enable": true,
+                "match": [
+                    {
+                        "class": "chrome-www.notion.so__-Default"
+                    }
+                ],
+                "command": [
+                    "notion"
+                ],
+                "move": true
+            },
+            "todoist": {
+                "enable": false
+            }
+        }
+    }
+}

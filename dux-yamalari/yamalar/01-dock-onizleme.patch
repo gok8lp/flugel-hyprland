@@ -1,0 +1,1841 @@
+diff -ruN -x .taban-surum -x '.qmlls*' taban/Common/ConnectedSurfaceGeometry.js ui/Common/ConnectedSurfaceGeometry.js
+--- taban/Common/ConnectedSurfaceGeometry.js	2028-12-11 07:31:49.000000000 +0300
++++ ui/Common/ConnectedSurfaceGeometry.js	2026-11-13 03:58:22.213986261 +0300
+@@ -51,11 +51,23 @@
+ function translatedBodyRect(descriptor, dpr) {
+     var rect = bodyRect(descriptor, dpr);
+     var offset = descriptor && descriptor.animationOffset ? descriptor.animationOffset : {};
++    var ox = _number(offset.x, 0);
++    var oy = _number(offset.y, 0);
++    var side = descriptor && descriptor.barSide ? descriptor.barSide : "bottom";
++    var vert = isVertical(side);
++    var travel = vert ? (rect.width + 18) : (rect.height + 18);
++    var dist = Math.abs(vert ? ox : oy);
++    var t = travel > 18 ? Math.max(0, Math.min(1, 1 - dist / travel)) : 1;
++    var s = 0.86 + 0.14 * t;
++    var w = rect.width * s;
++    var h = rect.height * s;
++    var x = vert ? ((side === "right" ? rect.x + rect.width - w : rect.x) + ox) : (rect.x + (rect.width - w) / 2 + ox);
++    var y = vert ? (rect.y + (rect.height - h) / 2 + oy) : ((side === "bottom" ? rect.y + rect.height - h : rect.y) + oy);
+     return {
+-        "x": snap(rect.x + _number(offset.x, 0), dpr),
+-        "y": snap(rect.y + _number(offset.y, 0), dpr),
+-        "width": rect.width,
+-        "height": rect.height
++        "x": snap(x, dpr),
++        "y": snap(y, dpr),
++        "width": Math.max(0, snap(w, dpr)),
++        "height": Math.max(0, snap(h, dpr))
+     };
+ }
+ 
+diff -ruN -x .taban-surum -x '.qmlls*' taban/DCommon/Widgets/DIcon.qml ui/DCommon/Widgets/DIcon.qml
+--- taban/DCommon/Widgets/DIcon.qml	2012-12-31 11:16:40.000000000 +0200
++++ ui/DCommon/Widgets/DIcon.qml	2026-11-13 03:58:49.983665429 +0300
+@@ -9,8 +9,9 @@
+     property alias color: icon.color
+     property bool filled: false
+     property real fill: filled ? 1.0 : 0.0
+-    property int grade: Style.isLightMode ? 0 : -25
+-    property int weight: filled ? 500 : 400
++    // dux-ozel: açık zeminde simgeler soluk kalmasın — açık temada çizgi kalın (weight+GRAD), koyuda ince
++    property int grade: Style.isLightMode ? 150 : -25
++    property int weight: filled ? (Style.isLightMode ? 600 : 500) : (Style.isLightMode ? 500 : 400)
+     property bool smoothTransform: false
+ 
+     property real _shownFill: fill
+diff -ruN -x .taban-surum -x '.qmlls*' taban/Modules/DBar/Popouts/VpnPopout.qml ui/Modules/DBar/Popouts/VpnPopout.qml
+--- taban/Modules/DBar/Popouts/VpnPopout.qml	2005-08-28 06:30:57.000000000 +0300
++++ ui/Modules/DBar/Popouts/VpnPopout.qml	2026-11-15 01:50:27.359315870 +0300
+@@ -1,7 +1,11 @@
+ import QtQuick
++import QtQuick.Layouts
++import Quickshell
++import Quickshell.Io
+ import qs.Common
+ import qs.Services
+ import qs.Widgets
++import qs.DCommon.Widgets
+ import qs.Modules.ControlCenter
+ import qs.Modules.ControlCenter.Details
+ 
+@@ -12,9 +16,31 @@
+ 
+     property bool wasVisible: false
+     property var triggerScreen: null
++    property bool mullvadInstalled: false
++    property bool mullvadConnected: false
++    property string mullvadStatusText: "Kontrol ediliyor..."
++
++    Process {
++        id: mullvadCheck
++        command: ["bash", "-c", "command -v mullvad >/dev/null && mullvad status 2>&1 || echo '__YOK__'"]
++        stdout: StdioCollector {
++            onStreamFinished: {
++                const t = text.trim();
++                if (t.includes("__YOK__")) {
++                    root.mullvadInstalled = false;
++                    root.mullvadConnected = false;
++                    root.mullvadStatusText = "Kurulu değil (kurmak için tıkla)";
++                } else {
++                    root.mullvadInstalled = true;
++                    root.mullvadConnected = t.toLowerCase().startsWith("connected");
++                    root.mullvadStatusText = t.split("\n")[0] || (root.mullvadConnected ? "Bağlı" : "Bağlı değil");
++                }
++            }
++        }
++    }
+ 
+     popupWidth: 380
+-    popupHeight: Math.min((screen ? screen.height : Screen.height) - 100, contentLoader.item ? contentLoader.item.implicitHeight : 320)
++    popupHeight: Math.min((screen ? screen.height : Screen.height) - 100, contentLoader.item ? contentLoader.item.implicitHeight : 420)
+     triggerWidth: 70
+     screen: triggerScreen
+     shouldBeVisible: false
+@@ -22,7 +48,15 @@
+     onShouldBeVisibleChanged: {
+         if (shouldBeVisible && !wasVisible) {
+             DMSNetworkService.getState();
++            // Tailscale durumu yalnız abone (refCount > 0) olunca gelir; açıkken abone ol
++            TailscaleService.refCount++;
++            TailscaleService.getStatus();
++            TailscaleService.refresh(null);
++            mullvadCheck.running = false;
++            mullvadCheck.running = true;
+         }
++        if (!shouldBeVisible && wasVisible)
++            TailscaleService.refCount = Math.max(0, TailscaleService.refCount - 1);
+         wasVisible = shouldBeVisible;
+     }
+ 
+@@ -59,6 +93,128 @@
+                     height: childrenRect.height
+                 }
+ 
++                // dux-ozel: Tailscale & Mullvad hızlı kontrol kartları
++                Column {
++                    width: parent.width
++                    spacing: Theme.spacingS
++
++                    // Tailscale kartı
++                    Rectangle {
++                        width: parent.width
++                        height: 54
++                        radius: Theme.cornerRadius
++                        color: tsMouse.containsMouse ? Theme.surfaceContainerHigh : Theme.surfaceContainer
++                        border.width: 1
++                        border.color: TailscaleService.connected ? Theme.primary : Theme.outlineVariant
++
++                        RowLayout {
++                            anchors.fill: parent
++                            anchors.margins: Theme.spacingM
++                            spacing: Theme.spacingM
++
++                            DIcon {
++                                name: "hub"
++                                size: 22
++                                color: TailscaleService.connected ? Theme.primary : Theme.surfaceVariantText
++                            }
++                            Column {
++                                Layout.fillWidth: true
++                                StyledText {
++                                    text: "Tailscale"
++                                    font.weight: Font.Medium
++                                    font.pixelSize: Theme.fontSizeMedium
++                                    color: Theme.surfaceText
++                                }
++                                StyledText {
++                                    text: !TailscaleService.available ? "Kullanılamıyor" : (TailscaleService.connected ? ("Bağlı • " + TailscaleService.onlinePeerCount + " cihaz çevrimiçi") : "Bağlı değil")
++                                    font.pixelSize: Theme.fontSizeSmall
++                                    color: TailscaleService.connected ? Theme.primary : Theme.surfaceVariantText
++                                }
++                            }
++                            StyledText {
++                                text: TailscaleService.connected ? "Açık" : "Kapalı"
++                                font.pixelSize: Theme.fontSizeSmall
++                                font.weight: Font.Medium
++                                color: TailscaleService.connected ? Theme.primary : Theme.surfaceVariantText
++                            }
++                        }
++
++                        MouseArea {
++                            id: tsMouse
++                            anchors.fill: parent
++                            hoverEnabled: true
++                            cursorShape: Qt.PointingHandCursor
++                            onClicked: {
++                                if (!TailscaleService.available) return;
++                                if (TailscaleService.connected) TailscaleService.disconnectTailscale(null);
++                                else TailscaleService.connectTailscale(null);
++                            }
++                        }
++                    }
++
++                    // Mullvad VPN kartı
++                    Rectangle {
++                        width: parent.width
++                        height: 54
++                        radius: Theme.cornerRadius
++                        color: mvMouse.containsMouse ? Theme.surfaceContainerHigh : Theme.surfaceContainer
++                        border.width: 1
++                        border.color: root.mullvadConnected ? Theme.primary : Theme.outlineVariant
++
++                        RowLayout {
++                            anchors.fill: parent
++                            anchors.margins: Theme.spacingM
++                            spacing: Theme.spacingM
++
++                            DIcon {
++                                name: "vpn_key"
++                                size: 22
++                                color: root.mullvadConnected ? Theme.primary : Theme.surfaceVariantText
++                            }
++                            Column {
++                                Layout.fillWidth: true
++                                StyledText {
++                                    text: "Mullvad VPN"
++                                    font.weight: Font.Medium
++                                    font.pixelSize: Theme.fontSizeMedium
++                                    color: Theme.surfaceText
++                                }
++                                StyledText {
++                                    text: root.mullvadStatusText
++                                    font.pixelSize: Theme.fontSizeSmall
++                                    color: root.mullvadConnected ? Theme.primary : Theme.surfaceVariantText
++                                    elide: Text.ElideRight
++                                    width: parent.width
++                                }
++                            }
++                            StyledText {
++                                text: !root.mullvadInstalled ? "Kur" : (root.mullvadConnected ? "Açık" : "Kapalı")
++                                font.pixelSize: Theme.fontSizeSmall
++                                font.weight: Font.Medium
++                                color: root.mullvadConnected ? Theme.primary : Theme.surfaceVariantText
++                            }
++                        }
++
++                        MouseArea {
++                            id: mvMouse
++                            anchors.fill: parent
++                            hoverEnabled: true
++                            cursorShape: Qt.PointingHandCursor
++                            onClicked: {
++                                if (!root.mullvadInstalled) {
++                                    Quickshell.execDetached(["kitty", "-e", "bash", "-c", "yay -S mullvad-vpn-bin && sudo systemctl enable --now mullvad-daemon; echo 'Bitti, Entera bas'; read"]);
++                                    root.close();
++                                } else {
++                                    const cmd = root.mullvadConnected ? "mullvad disconnect" : "mullvad connect";
++                                    Quickshell.execDetached(["bash", "-c", cmd]);
++                                    mullvadCheck.running = false;
++                                    mullvadCheck.running = true;
++                                }
++                            }
++                        }
++                    }
++                }
++
+                 VpnDetailContent {
+                     id: vpnContent
+                     width: parent.width
+diff -ruN -x .taban-surum -x '.qmlls*' taban/Modules/DBar/Widgets/ControlCenterButton.qml ui/Modules/DBar/Widgets/ControlCenterButton.qml
+--- taban/Modules/DBar/Widgets/ControlCenterButton.qml	2008-10-09 19:15:02.000000000 +0300
++++ ui/Modules/DBar/Widgets/ControlCenterButton.qml	2026-11-13 04:08:49.334186653 +0300
+@@ -629,7 +629,7 @@
+                 id: controlIndicators
+                 visible: !root.isVerticalOrientation
+                 anchors.centerIn: parent
+-                spacing: Theme.spacingXS
++                spacing: Theme.spacingXS + 12 // dux-ozel: simge araları diğer widget aralarıyla eşit
+ 
+                 Repeater {
+                     model: root.controlCenterRenderModel
+diff -ruN -x .taban-surum -x '.qmlls*' taban/Modules/DBar/Widgets/KeyboardLayoutName.qml ui/Modules/DBar/Widgets/KeyboardLayoutName.qml
+--- taban/Modules/DBar/Widgets/KeyboardLayoutName.qml	2014-12-02 21:40:40.000000000 +0200
++++ ui/Modules/DBar/Widgets/KeyboardLayoutName.qml	2026-11-13 04:08:49.335134415 +0300
+@@ -79,7 +79,7 @@
+                 id: contentRow
+                 visible: !root.isVerticalOrientation
+                 anchors.centerIn: parent
+-                spacing: Theme.spacingS
++                spacing: Theme.spacingS + 10 // dux-ozel: eşit hiza
+ 
+                 DIcon {
+                     name: "keyboard"
+diff -ruN -x .taban-surum -x '.qmlls*' taban/Modules/DBar/Widgets/MediaLyricLine.qml ui/Modules/DBar/Widgets/MediaLyricLine.qml
+--- taban/Modules/DBar/Widgets/MediaLyricLine.qml	2012-10-21 16:54:06.000000000 +0300
++++ ui/Modules/DBar/Widgets/MediaLyricLine.qml	2026-11-13 03:58:22.256853390 +0300
+@@ -18,6 +18,7 @@
+ 
+     readonly property int revision: controller.wordRevision
+     readonly property string fontKey: measure.font.family + "/" + measure.font.pixelSize + "/" + measure.font.weight
++    readonly property real naturalWidth: current.contentWidth
+     property string pagedKey: ""
+     property string pageKey: ""
+     property var pages: []
+@@ -90,10 +91,25 @@
+     function placeLine(key, line, at) {
+         nextPage.stop();
+         const span = line.e - line.t;
+-        const timed = pages.length > 1 && Number.isFinite(span) && span > 0;
++        const hasSpan = Number.isFinite(span) && span > 0;
++        const timed = pages.length > 1 && hasSpan;
+         const pageIndex = timed ? Math.max(0, Math.min(pages.length - 1, Math.floor((at - line.t) / span * pages.length))) : 0;
+         const page = pages[pageIndex];
+-        turnTo(key + "/" + page.first, page.text, widthOf(page.text));
++        const fullW = widthOf(page.text);
++        if (sweep && hasSpan && fullW > 0) {
++            const pageStart = line.t + span * pageIndex / pages.length;
++            const pageEnd = line.t + span * (pageIndex + 1) / pages.length;
++            const pageSpan = pageEnd - pageStart;
++            const progress = pageSpan > 0 ? Math.max(0, Math.min(1, (at - pageStart) / pageSpan)) : 1;
++            turnTo(key + "/" + page.first, page.text, fullW * progress);
++            if (progress < 1 && live && controller.playing && controller.rate > 0 && !SettingsData.reduceMotion) {
++                sweepMotion.to = fullW;
++                sweepMotion.duration = Math.max(1, Math.min(2147483647, (pageEnd - at) * 1000 / controller.rate));
++                sweepMotion.start();
++            }
++        } else {
++            turnTo(key + "/" + page.first, page.text, fullW);
++        }
+         if (!timed || !live || !controller.playing || controller.rate <= 0 || pageIndex >= pages.length - 1)
+             return;
+         const boundary = line.t + span * (pageIndex + 1) / pages.length;
+@@ -219,6 +235,7 @@
+         id: face
+         property string text: ""
+         property real fill: 0
++        readonly property real contentWidth: dim.implicitWidth
+ 
+         width: root.width
+         height: root.height
+diff -ruN -x .taban-surum -x '.qmlls*' taban/Modules/DBar/Widgets/Media.qml ui/Modules/DBar/Widgets/Media.qml
+--- taban/Modules/DBar/Widgets/Media.qml	2001-11-24 15:30:23.000000000 +0200
++++ ui/Modules/DBar/Widgets/Media.qml	2026-11-13 03:58:22.258782079 +0300
+@@ -247,8 +247,14 @@
+                 if (!root.playerAvailable || root.maxTextWidth <= 0)
+                     return 0;
+                 // Preserve the fixed-width text slot even if metadata is briefly empty.
+-                if (!root.adaptiveWidthEnabled || root.lyricActive)
++                if (!root.adaptiveWidthEnabled)
+                     return root.maxTextWidth;
++                if (root.lyricActive) {
++                    const lw = mediaLyricLine.naturalWidth;
++                    if (!isFinite(lw) || lw <= 0)
++                        return 0;
++                    return Math.min(root.maxTextWidth, Math.ceil(lw));
++                }
+                 if (textContainer.displayText.length === 0)
+                     return 0;
+                 const rawWidth = mediaText.implicitTextWidth;
+@@ -256,7 +262,7 @@
+                     return 0;
+                 return Math.min(root.maxTextWidth, Math.ceil(rawWidth));
+             }
+-            readonly property real fixedContentWidth: root.badgeExtent + 64 * root.contentScale + Theme.spacingXS * 2
++            readonly property real fixedContentWidth: root.badgeExtent + Theme.spacingXS * 2 // dux-ozel: kontrol düğmeleri kaldırıldı
+             readonly property real textBudget: root.allottedPrimarySize > 0 ? Math.max(0, root.allottedPrimarySize - root.horizontalPadding * 2 - fixedContentWidth - Theme.spacingXS) : Infinity
+             readonly property real measuredTextWidth: Math.min(naturalTextWidth, textBudget)
+             readonly property real naturalContentWidth: fixedContentWidth + (naturalTextWidth > 0 ? naturalTextWidth + Theme.spacingXS : 0)
+@@ -397,6 +403,7 @@
+                         }
+ 
+                         MediaLyricLine {
++                            id: mediaLyricLine
+                             width: contentRoot.measuredTextWidth
+                             height: parent.height
+                             visible: root.lyricActive
+@@ -420,6 +427,7 @@
+                 }
+ 
+                 Row {
++                    visible: false // dux-ozel: geri/oynat/ileri düğmeleri gizli
+                     spacing: Theme.spacingXS
+                     anchors.verticalCenter: parent.verticalCenter
+ 
+diff -ruN -x .taban-surum -x '.qmlls*' taban/Modules/DBar/Widgets/SystemTrayBar.qml ui/Modules/DBar/Widgets/SystemTrayBar.qml
+--- taban/Modules/DBar/Widgets/SystemTrayBar.qml	2002-06-25 00:15:23.000000000 +0300
++++ ui/Modules/DBar/Widgets/SystemTrayBar.qml	2026-11-13 04:44:18.524064084 +0300
+@@ -124,6 +124,8 @@
+             return root.visibleSortedTrayItems.length;
+ 
+         const explicitLimit = Number(root.configuredMaxVisibleItems || 0);
++        if (explicitLimit < 0) // dux-ozel: -1 = hepsi klasörde (yalnız açılır düğme görünür)
++            return 0;
+         if (explicitLimit > 0)
+             return Math.max(1, Math.min(root.visibleSortedTrayItems.length, explicitLimit));
+ 
+diff -ruN -x .taban-surum -x '.qmlls*' taban/Modules/DBar/Widgets/Vpn.qml ui/Modules/DBar/Widgets/Vpn.qml
+--- taban/Modules/DBar/Widgets/Vpn.qml	2015-11-20 08:53:26.000000000 +0200
++++ ui/Modules/DBar/Widgets/Vpn.qml	2026-11-29 01:35:39.691331719 +0300
+@@ -12,6 +12,10 @@
+ 
+     signal toggleVpnPopup
+ 
++    // Açılışta Tailscale durumunu hemen al (yoksa yalnız fareyle üstüne gelince güncelleniyordu)
++    Component.onCompleted: TailscaleService.refCount++
++    Component.onDestruction: TailscaleService.refCount = Math.max(0, TailscaleService.refCount - 1)
++
+     content: Component {
+         Item {
+             implicitWidth: icon.width
+@@ -20,9 +24,10 @@
+             DIcon {
+                 id: icon
+ 
+-                name: DMSNetworkService.connected ? "vpn_lock" : "vpn_key_off"
++                readonly property bool anyVpnConnected: DMSNetworkService.connected || TailscaleService.connected
++                name: anyVpnConnected ? "vpn_lock" : "vpn_key_off"
+                 size: Theme.barIconSize(root.barThickness, -4, root.barConfig?.maximizeWidgetIcons, root.barConfig?.iconScale)
+-                color: DMSNetworkService.connected ? Theme.primary : Theme.widgetIconColor
++                color: anyVpnConnected ? Theme.primary : Theme.widgetIconColor
+                 opacity: DMSNetworkService.isBusy ? 0.5 : 1.0
+                 anchors.centerIn: parent
+ 
+diff -ruN -x .taban-surum -x '.qmlls*' taban/Modules/DBar/Widgets/WorkspaceOnizleme.qml ui/Modules/DBar/Widgets/WorkspaceOnizleme.qml
+--- taban/Modules/DBar/Widgets/WorkspaceOnizleme.qml	1970-01-01 02:00:00.000000000 +0200
++++ ui/Modules/DBar/Widgets/WorkspaceOnizleme.qml	2026-11-13 04:06:41.189316728 +0300
+@@ -0,0 +1,238 @@
++import QtQuick
++import QtQuick.Effects
++import Quickshell
++import Quickshell.Wayland
++import Quickshell.Widgets
++import qs.Common
++import qs.Services
++import qs.Widgets
++
++// dux-ozel: çalışma alanı hapının üstüne gelince açılan canlı pencere önizlemesi (DockWindowPreview'ın çubuk uyarlaması)
++PanelWindow {
++    id: root
++    WlrLayershell.namespace: "dms:workspace-preview"
++
++    property var toplevels: []
++    property real targetX: 0
++    property real targetY: 0
++    property var targetScreen: null
++    property bool shown: false
++    property color zemin: "#101014"
++    property color halka: Theme.primary
++
++    readonly property int thumbHeight: 110
++    readonly property int pad: Theme.spacingS
++    readonly property bool hovered: cardHover.hovered
++
++    function goster(list, x, y, screen) {
++        toplevels = list ?? [];
++        targetScreen = screen ?? null;
++        targetX = x;
++        targetY = y;
++        shown = true;
++        hideDelay.stop();
++    }
++    function hide() {
++        hideDelay.stop();
++        shown = false;
++    }
++    function requestHide() {
++        if (shown)
++            hideDelay.restart();
++    }
++
++    Timer {
++        id: hideDelay
++        interval: 220
++        onTriggered: if (!cardHover.hovered) root.shown = false
++    }
++
++    function ad(tl) {
++        const id = tl?.appId ?? "";
++        const e = id ? DesktopEntries.heuristicLookup(id) : null;
++        return (e?.name) || id || tl?.title || "?";
++    }
++
++    // dux-ozel (13 Kasım): pencere SABİT boyutlu (ekran genişliği × en yüksek kart); hap değişince yalnız kart
++    // kayar/boyutlanır. Eskiden layer-shell penceresi her geçişte yeniden boyutlanıp taşınıyordu → eski boyutun
++    // bulanıklık/çerçeve artığı (mavi hayalet dikdörtgen) ve küçük resimlerin kartın dışına taşması.
++    screen: targetScreen
++    // dux-ozel: içerik yeniden kurulurken genişlik anlık 0'a düşmesin — son geçerli genişliği tut
++    property real kartW: 120
++    readonly property real _icerikW: row.implicitWidth
++    on_IcerikWChanged: if (_icerikW > 8 || root.toplevels.length === 0) kartW = Math.max(120, _icerikW + pad * 2)
++    readonly property real kartH: (root.toplevels.length > 0 ? thumbHeight + 22 + Theme.spacingXS : 24) + pad * 2
++    readonly property real kartX: {
++        const sw = targetScreen?.width ?? Screen.width;
++        return Math.round(Math.max(Theme.spacingS, Math.min(sw - kartW - Theme.spacingS, targetX - kartW / 2)));
++    }
++    implicitHeight: thumbHeight + 22 + Theme.spacingXS + pad * 2 + 8
++    color: "transparent"
++    mask: shown ? kartBolge : emptyMask
++    Region { id: emptyMask }
++    Region { id: kartBolge; item: card }
++    visible: shown || card.opacity > 0
++    WlrLayershell.layer: WlrLayershell.Overlay
++    WlrLayershell.exclusiveZone: -1
++
++    anchors {
++        top: true
++        left: true
++        right: true
++    }
++    margins {
++        top: Math.round(targetY + 4)
++    }
++
++    Rectangle {
++        id: card
++        x: root.kartX
++        y: 0
++        width: root.kartW
++        height: root.kartH
++        clip: true
++        color: root.zemin
++        radius: 16
++        border.width: 1
++        border.color: root.halka
++        opacity: root.shown ? 1 : 0
++        scale: root.shown ? 1 : 0.94
++        transformOrigin: Item.Top
++        // kart görünürken hap değişirse yumuşak kay/boyutlan; ilk açılışta zıplamadan yerinde belir
++        readonly property bool kaydir: root.shown && opacity > 0.6
++        Behavior on x { enabled: card.kaydir; NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
++        Behavior on width { enabled: card.kaydir; NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
++        Behavior on height { enabled: card.kaydir; NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
++
++        HoverHandler {
++            id: cardHover
++            onHoveredChanged: if (!hovered) root.requestHide()
++        }
++        Behavior on opacity { NumberAnimation { duration: Theme.mediumDuration; easing.type: Easing.OutCubic } }
++        Behavior on scale { NumberAnimation { duration: Theme.mediumDuration; easing.type: Easing.OutCubic } }
++
++        StyledText {
++            anchors.centerIn: parent
++            visible: root.toplevels.length === 0
++            text: "Boş"
++            color: Theme.withAlpha(Theme.surfaceText, 0.6)
++            font.pixelSize: Theme.fontSizeSmall
++        }
++
++        Row {
++            id: row
++            anchors.centerIn: parent
++            spacing: root.pad
++
++            Repeater {
++                model: root.toplevels // dux-ozel: kapanırken boşaltma (kart çubuğa büzülüyordu)
++
++                delegate: Item {
++                    id: thumb
++                    required property var modelData
++                    readonly property real ratio: {
++                        const w = shot.sourceSize.width;
++                        const h = shot.sourceSize.height;
++                        return (w > 0 && h > 0) ? Math.min(2.4, Math.max(0.6, w / h)) : 16 / 10;
++                    }
++                    readonly property bool canli: shot.hasContent
++                    width: Math.round(root.thumbHeight * ratio)
++                    height: root.thumbHeight + 22
++
++                    ScreencopyView {
++                        id: shot
++                        x: 0
++                        y: 0
++                        width: thumb.width
++                        height: root.thumbHeight
++                        captureSource: root.visible ? thumb.modelData : null // dux-ozel: sönerken de canlı kalsın
++                        live: true
++                        visible: false
++                    }
++                    Rectangle {
++                        id: thumbMask
++                        width: thumb.width
++                        height: root.thumbHeight
++                        radius: Theme.cornerRadiusXS
++                        visible: false
++                        layer.enabled: true
++                    }
++                    MultiEffect {
++                        width: thumb.width
++                        height: root.thumbHeight
++                        source: shot
++                        visible: thumb.canli
++                        maskEnabled: true
++                        maskSource: thumbMask
++                        maskThresholdMin: 0.5
++                        maskSpreadAtMin: 1.0
++                    }
++                    // canlı görüntü alınamazsa simge + başlık
++                    Rectangle {
++                        width: thumb.width
++                        height: root.thumbHeight
++                        visible: !thumb.canli
++                        radius: Theme.cornerRadiusXS
++                        color: Theme.withAlpha(Theme.surfaceText, 0.08)
++                        Column {
++                            anchors.centerIn: parent
++                            spacing: 4
++                            width: parent.width - 12
++                            IconImage {
++                                anchors.horizontalCenter: parent.horizontalCenter
++                                width: 40
++                                height: 40
++                                source: Paths.getAppIcon(thumb.modelData?.appId ?? "", DesktopEntries.heuristicLookup(thumb.modelData?.appId ?? ""))
++                                backer.sourceSize: Qt.size(80, 80)
++                            }
++                            StyledText {
++                                width: parent.width
++                                horizontalAlignment: Text.AlignHCenter
++                                elide: Text.ElideRight
++                                maximumLineCount: 2
++                                wrapMode: Text.Wrap
++                                text: thumb.modelData?.title ?? ""
++                                font.pixelSize: Theme.fontSizeSmall - 1
++                                color: Theme.withAlpha(Theme.surfaceText, 0.75)
++                            }
++                        }
++                    }
++                    StyledText {
++                        anchors.top: parent.top
++                        anchors.topMargin: root.thumbHeight + Theme.spacingXS
++                        width: parent.width
++                        horizontalAlignment: Text.AlignHCenter
++                        elide: Text.ElideRight
++                        text: root.ad(thumb.modelData)
++                        font.pixelSize: Theme.fontSizeSmall
++                        color: Theme.surfaceText
++                    }
++                    MouseArea {
++                        id: thumbMouse
++                        anchors.fill: parent
++                        hoverEnabled: true
++                        cursorShape: Qt.PointingHandCursor
++                        z: 2
++                        onClicked: {
++                            CompositorService.activateToplevel(thumb.modelData);
++                            root.hide();
++                        }
++                    }
++                    Rectangle {
++                        width: thumb.width + 6
++                        height: root.thumbHeight + 6
++                        x: -3
++                        y: -3
++                        radius: Theme.cornerRadiusXS + 3
++                        color: "transparent"
++                        border.width: 1
++                        border.color: root.halka
++                        opacity: thumbMouse.containsMouse ? 1 : 0
++                        z: 3
++                        Behavior on opacity { NumberAnimation { duration: Theme.shortDuration } }
++                    }
++                }
++            }
++        }
++    }
++}
+diff -ruN -x .taban-surum -x '.qmlls*' taban/Modules/DBar/Widgets/WorkspaceSwitcher.qml ui/Modules/DBar/Widgets/WorkspaceSwitcher.qml
+--- taban/Modules/DBar/Widgets/WorkspaceSwitcher.qml	2028-08-20 10:25:19.000000000 +0300
++++ ui/Modules/DBar/Widgets/WorkspaceSwitcher.qml	2026-11-15 19:57:35.413310009 +0300
+@@ -2,6 +2,7 @@
+ import QtQuick.Effects
+ import Quickshell
+ import Quickshell.Widgets
++import Quickshell.Hyprland
+ import Quickshell.WindowManager
+ import qs.Common
+ import qs.Modules.DBar
+@@ -65,8 +66,8 @@
+     readonly property real dragOpacity: 0.8
+     readonly property real hoverFadeAlpha: 0.7
+     readonly property real inactiveLabelAlpha: 0.85
+-    readonly property real unfocusedAppAlpha: 0.7
+-    readonly property real hoveredAppAlpha: 0.85
++    readonly property real unfocusedAppAlpha: 0.92 // dux-ozel: 0.7 -> 0.92
++    readonly property real hoveredAppAlpha: 1.0
+     readonly property real cardWindowRatio: 0.45
+     readonly property real labelSize: Math.min(Theme.barTextSize(barThickness, barConfig?.fontScale, barConfig?.maximizeWidgetText), Math.floor(widgetThickness * BarMetrics.indicatorLabelRatio))
+ 
+@@ -96,6 +97,207 @@
+         return SettingsData.widgetOption("workspaceSwitcher", widgetData, key);
+     }
+ 
++    // dux-ozel: özel alan (todo, communication, music...) açık mı
++    readonly property string acikOzelAlan: {
++        const n = CompositorService.isHyprland ? CompositorService.hyprlandVisibleSpecialWorkspaceOnScreen(root.screenName || root.parentScreen) : "";
++        // Hyprland boş özel alanı nesne olarak verebiliyor; yalnız gerçek "special:<ad>" dizgisini kabul et
++        const t = (typeof n === "string") ? n : "";
++        const ad = t.replace(/^special:/, "");
++        return (t.startsWith("special:") && ad.length > 0 && ad.indexOf("[object") < 0 && ad !== "kucuk") ? ad : "";
++    }
++    // dux-ozel: hap renk türevleri (hepsi Theme.primary / Theme.surface'ten; duvar kâğıdıyla değişir)
++    function duxMix(a, b, t) {
++        return Qt.rgba(a.r + (b.r - a.r) * t, a.g + (b.g - a.g) * t, a.b + (b.b - a.b) * t, 1);
++    }
++    // dux-ozel (13 Kasım): açık temada pastel dolgu + ana renkte halka; koyu temada eski koyu mor görünüm
++    readonly property bool duxAcik: Theme.isLightMode
++    readonly property color duxKoyu: duxAcik ? duxMix(Theme.surface, Theme.primary, 0.08)
++                                             : duxMix(Theme.surface, Qt.rgba(0, 0, 0, 1), 0.85)
++    readonly property color duxHalka: duxAcik ? duxMix(Theme.primary, Theme.surface, 0.15)
++                                              : duxMix(Theme.primary, Qt.rgba(1, 1, 1, 1), 0.45)
++    readonly property color duxHalkaSonuk: Theme.withAlpha(duxHalka, duxAcik ? 0.45 : 0.55)
++    readonly property color duxIc: duxAcik ? Theme.withAlpha(duxMix(Theme.surface, Theme.primaryContainer, 0.55), 0.92)
++                                           : Theme.withAlpha(duxMix(duxKoyu, Theme.primary, 0.14), 0.9)
++    readonly property color duxIcEtkin: duxAcik ? Theme.withAlpha(Theme.primaryContainer, 1)
++                                                : Theme.withAlpha(duxMix(duxKoyu, Theme.primary, 0.42), 0.9)
++    readonly property color duxYaziEtkin: duxAcik ? Theme.onPrimaryContainer
++                                                  : duxMix(Theme.primary, Qt.rgba(1, 1, 1, 1), 0.75)
++    readonly property bool duxHapStili: !linesStyle
++
++    // dux-ozel: içinde pencere olan özel alanlar (sabit sıra), "kucuk" asla gösterilmez
++    readonly property var ozelAlanlar: {
++        const sira = ["special", "communication", "music", "todo"];
++        const ad = sira.slice(); // dux-ozel: sabit düğmeler boş olsalar da görünür
++        try {
++            const ws = Hyprland.workspaces?.values ?? [];
++            for (const w of ws) {
++                const n = String(w.name ?? "");
++                if (!n.startsWith("special:"))
++                    continue;
++                const k = n.replace(/^special:/, "");
++                if (!k || k === "kucuk" || k.indexOf("[object") >= 0)
++                    continue;
++                const win = w.toplevels?.values?.length ?? 0;
++                if (win > 0 || k === root.acikOzelAlan)
++                    if (ad.indexOf(k) < 0)
++                        ad.push(k);
++            }
++        } catch (e) {}
++        ad.sort((x, y) => {
++            const i = sira.indexOf(x), j = sira.indexOf(y);
++            if (i >= 0 || j >= 0)
++                return (i < 0 ? 99 : i) - (j < 0 ? 99 : j);
++            return x < y ? -1 : 1;
++        });
++        return ad;
++    }
++    // dux-ozel: özel alandaki pencereler (Toplevel nesneleri)
++    function ozelPencereler(ad) {
++        const out = [];
++        try {
++            for (const t of (Hyprland.toplevels?.values ?? [])) {
++                const n = String(t.workspace?.name ?? t.lastIpcObject?.workspace?.name ?? "");
++                if (n === "special:" + ad && t.wayland)
++                    out.push(t.wayland);
++            }
++        } catch (e) {}
++        return out;
++    }
++    function ozelSayisi(ad) {
++        return ozelPencereVer, ozelPencereler(ad).length;
++    }
++    property int ozelPencereVer: 0
++    Connections {
++        target: CompositorService
++        function onSortedToplevelsChanged() { root.ozelPencereVer++; }
++    }
++    function ozelSimge(ad) {
++        switch (ad) {
++        case "communication": return "forum";
++        case "music": return "music_note";
++        case "todo": return "checklist";
++        case "special": return "star";
++        default: return "widgets";
++        }
++    }
++    readonly property real ozelGenislik: (!isVertical && ozelSatir.implicitWidth > 0) ? ozelSatir.implicitWidth + ozelAyirici.width + Theme.spacingS * 2 : 0
++
++    Item {
++        id: ozelAlan
++        z: 10
++        visible: root.ozelGenislik > 0
++        height: root.visualHeight
++        width: root.ozelGenislik
++        x: workspaceRow.x + workspaceRow.width
++        y: root.visualContent.y
++
++        Rectangle {
++            id: ozelAyirici
++            width: 1
++            height: Math.round(root.widgetThickness * 0.5)
++            anchors.left: parent.left
++            anchors.leftMargin: Theme.spacingS
++            anchors.verticalCenter: parent.verticalCenter
++            color: Theme.withAlpha(Theme.surfaceText, 0.25)
++        }
++
++        Row {
++            id: ozelSatir
++            anchors.left: ozelAyirici.right
++            anchors.leftMargin: Theme.spacingS
++            anchors.verticalCenter: parent.verticalCenter
++            spacing: Theme.spacingXS
++
++            Repeater {
++                model: root.ozelAlanlar
++                delegate: Rectangle {
++                    id: ozelHap
++                    required property string modelData
++                    readonly property bool acik: root.acikOzelAlan === modelData
++                    readonly property bool bos: root.ozelSayisi(modelData) === 0
++                    readonly property real ic: Math.round(root.labelSize + 2)
++                    height: Math.min(root.widgetThickness - 4, ic + Theme.spacingXS * 2)
++                    width: ozelIc.width + (acik ? ozelAd.implicitWidth + Theme.spacingXS : 0) + Theme.spacingXS * 2
++                    radius: height / 2
++                    color: acik ? root.duxIcEtkin : (ozelFare.containsMouse ? Theme.withAlpha(Theme.surfaceText, 0.12) : "transparent")
++                    border.width: acik ? 1 : 0
++                    border.color: root.duxHalka
++                    clip: true
++                    Behavior on width { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
++
++                    DIcon {
++                        id: ozelIc
++                        x: Theme.spacingXS
++                        anchors.verticalCenter: parent.verticalCenter
++                        name: root.ozelSimge(ozelHap.modelData)
++                        size: ozelHap.ic
++                        color: ozelHap.acik ? Theme.primary : Theme.withAlpha(Theme.surfaceText, ozelHap.bos ? 0.35 : 0.55)
++                    }
++                    StyledText {
++                        id: ozelAd
++                        anchors.left: ozelIc.right
++                        anchors.leftMargin: Theme.spacingXS
++                        anchors.verticalCenter: parent.verticalCenter
++                        text: ozelHap.modelData
++                        font.pixelSize: root.labelSize
++                        font.weight: Font.Normal
++                        color: Theme.primary
++                        opacity: ozelHap.acik ? 1 : 0
++                        Behavior on opacity { NumberAnimation { duration: 180 } }
++                    }
++                    MouseArea {
++                        id: ozelFare
++                        anchors.fill: parent
++                        hoverEnabled: true
++                        cursorShape: Qt.PointingHandCursor
++                        onClicked: Hyprland.dispatch("hl.dsp.workspace.toggle_special('" + ozelHap.modelData + "')")
++                        onContainsMouseChanged: {
++                            if (containsMouse)
++                                root.onizlemeIste(ozelHap, () => root.ozelPencereler(ozelHap.modelData));
++                            else
++                                root.onizlemeBirak(ozelHap);
++                        }
++                    }
++                }
++            }
++        }
++    }
++
++    // dux-ozel: hap üstünde ~350ms durunca çalışma alanı önizlemesi
++    property var _onizHedef: null
++    property var _onizListe: null
++    function onizlemeIste(item, listeFn) {
++        _onizHedef = item;
++        _onizListe = listeFn;
++        if (onizleme.shown)
++            onizlemeAc();
++        else
++            onizBekle.restart();
++    }
++    function onizlemeBirak(item) {
++        if (_onizHedef !== item)
++            return;
++        onizBekle.stop();
++        onizleme.requestHide();
++    }
++    function onizlemeAc() {
++        const it = _onizHedef;
++        if (!it || !_onizListe)
++            return;
++        const p = it.mapToItem(null, it.width / 2, it.height);
++        onizleme.goster(_onizListe(), p.x, p.y, root.parentScreen);
++    }
++    Timer {
++        id: onizBekle
++        interval: 350
++        onTriggered: root.onizlemeAc()
++    }
++    WorkspaceOnizleme {
++        id: onizleme
++        zemin: root.duxKoyu
++        halka: root.duxHalka
++    }
++
+     property int _desktopEntriesUpdateTrigger: 0
+ 
+     readonly property bool isFocusedMonitor: {
+@@ -244,7 +446,7 @@
+ 
+     content: Component {
+         Item {
+-            implicitWidth: workspaceRow.implicitWidth
++            implicitWidth: workspaceRow.implicitWidth + root.ozelGenislik // dux-ozel: özel alan sırası için yer
+             implicitHeight: workspaceRow.implicitHeight
+         }
+     }
+@@ -283,6 +485,9 @@
+         id: workspaceRow
+ 
+         anchors.centerIn: root.visualContent
++        anchors.horizontalCenterOffset: -root.ozelGenislik / 2 // dux-ozel
++        opacity: root.acikOzelAlan !== "" ? 0.45 : 1 // dux-ozel: özel alan üstteyken numaralar solar
++        Behavior on opacity { NumberAnimation { duration: 180 } }
+         spacing: root.segmented ? BarMetrics.segmentGap : Theme.spacingS
+         vertical: root.isVertical
+ 
+@@ -404,6 +609,14 @@
+                 property bool isOccupied: root.useNativeWorkspaces && CompositorService.workspaceOccupied(record)
+                 property bool isPlaceholder: !!(record && record.placeholder)
+                 property bool isHovered: pillHover.hovered
++                onIsHoveredChanged: {
++                    if (isPlaceholder)
++                        return;
++                    if (isHovered)
++                        root.onizlemeIste(delegateRoot, () => CompositorService.windowsOnWorkspace(delegateRoot.record));
++                    else
++                        root.onizlemeBirak(delegateRoot);
++                }
+ 
+                 property bool loadedIsUrgent: false
+                 property bool isUrgent: root.useNativeWorkspaces ? CompositorService.workspaceUrgent(record, loadedIsUrgent) : (modelData?.urgent ?? false)
+@@ -619,6 +832,9 @@
+                     return inkFromMode(unfocusedColorMode, unfocusedColor, idleInk);
+                 }
+                 readonly property color contentInk: {
++                    // dux-ozel: etkin hap artık koyu iç → açık mor yazı
++                    if (root.duxHapStili && isActive && !isUrgent && !isPlaceholder)
++                        return root.duxYaziEtkin;
+                     // lines and inactive cards draw no fill, so their label sits on the bar
+                     if (root.linesStyle || (root.cardsStyle && !isActive))
+                         return isActive ? activeColor : isUrgent ? urgentColor : isPlaceholder ? Theme.surfaceTextAlpha : Theme.surfaceTextMedium;
+@@ -877,12 +1093,13 @@
+                     joinedStart: root.segmented && index > 0 && !isActive
+                     joinedEnd: root.segmented && index < workspaceRepeater.count - 1 && !isActive
+                     pressed: mouseArea.pressed
+-                    color: root.cardsStyle && !isActive ? "transparent" : delegateRoot.displayColor
++                    // dux-ozel: koyu mor iç + açık mor halka (tema renklerinden türetilmiş)
++                    color: root.duxHapStili && !delegateRoot.isUrgent && !delegateRoot.isPlaceholder ? (isActive ? root.duxIcEtkin : root.duxIc) : (root.cardsStyle && !isActive ? "transparent" : delegateRoot.displayColor)
+                     radiusOverride: BarMetrics.indicatorRadius(root.indicatorStyle, thickness, root.roundness)
+                     opacity: dragHandler.dragging ? root.dragOpacity : 1.0
+ 
+-                    border.width: root.cardsStyle && !isActive ? Math.max(Theme.outlineWidth, delegateRoot.outlineWidth) : delegateRoot.outlineWidth
+-                    border.color: delegateRoot.outlineWidth > 0 ? delegateRoot.outlineColor : delegateRoot.displayColor
++                    border.width: root.duxHapStili && delegateRoot.outlineWidth === 0 && !delegateRoot.isPlaceholder ? 1 : (root.cardsStyle && !isActive ? Math.max(Theme.outlineWidth, delegateRoot.outlineWidth) : delegateRoot.outlineWidth)
++                    border.color: delegateRoot.outlineWidth > 0 ? delegateRoot.outlineColor : (root.duxHapStili && !delegateRoot.isPlaceholder ? (isActive ? root.duxHalka : root.duxHalkaSonuk) : delegateRoot.displayColor)
+ 
+                     // an empty frame is an empty desktop; a window block marks it occupied
+                     Rectangle {
+@@ -1045,7 +1262,7 @@
+                                         readonly property bool appHighlightActive: root.opt("workspaceActiveAppHighlightEnabled") && modelData.active
+                                         readonly property color appBorderColor: appHighlightActive ? focusedBorderColor : Theme.primarySelected
+                                         readonly property color appGlyphColor: appHighlightActive ? focusedBorderColor : Theme.primary
+-                                        readonly property real appOpacity: modelData.active || root.opt("workspaceUnfocusedAppsFullOpacity") ? 1.0 : rowAppHover.hovered ? root.hoveredAppAlpha : root.unfocusedAppAlpha
++                                        readonly property real appOpacity: isActive || modelData.active || root.opt("workspaceUnfocusedAppsFullOpacity") ? 1.0 : rowAppHover.hovered ? root.hoveredAppAlpha : root.unfocusedAppAlpha
+ 
+                                         IconImage {
+                                             id: rowAppIcon
+@@ -1053,6 +1270,15 @@
+                                             source: modelData.icon || ""
+                                             opacity: appOpacity
+                                             visible: !modelData.isQuickshell && !modelData.isSteamApp && status === Image.Ready
++                                            // dux-ozel: keskin doku (gösterim × dpr) + hafif doygunluk artışı
++                                            backer.sourceSize: Qt.size(Math.ceil(root.appIconSize * Screen.devicePixelRatio), Math.ceil(root.appIconSize * Screen.devicePixelRatio))
++                                            backer.mipmap: true
++                                            layer.enabled: true
++                                            layer.smooth: true
++                                            layer.textureSize: Qt.size(Math.ceil(root.appIconSize * Screen.devicePixelRatio), Math.ceil(root.appIconSize * Screen.devicePixelRatio))
++                                            layer.effect: MultiEffect {
++                                                saturation: 0.3
++                                            }
+                                         }
+ 
+                                         Rectangle {
+@@ -1194,7 +1420,7 @@
+                                         readonly property bool appHighlightActive: root.opt("workspaceActiveAppHighlightEnabled") && modelData.active
+                                         readonly property color appBorderColor: appHighlightActive ? focusedBorderColor : Theme.primarySelected
+                                         readonly property color appGlyphColor: appHighlightActive ? focusedBorderColor : Theme.primary
+-                                        readonly property real appOpacity: modelData.active || root.opt("workspaceUnfocusedAppsFullOpacity") ? 1.0 : colAppHover.hovered ? root.hoveredAppAlpha : root.unfocusedAppAlpha
++                                        readonly property real appOpacity: isActive || modelData.active || root.opt("workspaceUnfocusedAppsFullOpacity") ? 1.0 : colAppHover.hovered ? root.hoveredAppAlpha : root.unfocusedAppAlpha
+ 
+                                         IconImage {
+                                             id: colAppIcon
+@@ -1202,6 +1428,15 @@
+                                             source: modelData.icon || ""
+                                             opacity: appOpacity
+                                             visible: !modelData.isQuickshell && !modelData.isSteamApp && status === Image.Ready
++                                            // dux-ozel: keskin doku (gösterim × dpr) + hafif doygunluk artışı
++                                            backer.sourceSize: Qt.size(Math.ceil(root.appIconSize * Screen.devicePixelRatio), Math.ceil(root.appIconSize * Screen.devicePixelRatio))
++                                            backer.mipmap: true
++                                            layer.enabled: true
++                                            layer.smooth: true
++                                            layer.textureSize: Qt.size(Math.ceil(root.appIconSize * Screen.devicePixelRatio), Math.ceil(root.appIconSize * Screen.devicePixelRatio))
++                                            layer.effect: MultiEffect {
++                                                saturation: 0.3
++                                            }
+                                         }
+ 
+                                         Rectangle {
+diff -ruN -x .taban-surum -x '.qmlls*' taban/Modules/DDash/DashMetrics.qml ui/Modules/DDash/DashMetrics.qml
+--- taban/Modules/DDash/DashMetrics.qml	2011-11-27 03:19:42.000000000 +0200
++++ ui/Modules/DDash/DashMetrics.qml	2026-11-13 03:58:22.264706038 +0300
+@@ -8,15 +8,17 @@
+ Singleton {
+     id: root
+ 
++    // dux-ozel: panoyu orantili kucultmek icin tek olcek katsayisi (1.0 = orijinal)
++    readonly property real olcek: 0.84
+     readonly property int defaultGridColumns: 6
+     readonly property int minimumGridColumns: 3
+     readonly property int maximumGridColumns: 8
+-    readonly property real preferredColumnWidth: 128
++    readonly property real preferredColumnWidth: 128 * olcek
+     readonly property real popoutWidth: widthFor(false)
+     readonly property real weekColumnWidth: 28
+     readonly property real popoutWidthWide: popoutWidth + weekColumnWidth + Theme.spacingS
+-    readonly property real contentPadding: Theme.spacingM + Theme.densityStepXS
+-    readonly property real contentGap: Theme.spacingM + Theme.densityStepXS
++    readonly property real contentPadding: (Theme.spacingM + Theme.densityStepXS) * olcek // dux-ozel
++    readonly property real contentGap: (Theme.spacingM + Theme.densityStepXS) * olcek // dux-ozel
+     readonly property real editHeaderHeight: Theme.minimumTouchTargetSize
+     readonly property real islandHandleHeight: Theme.spacingXL
+     readonly property real islandHandleChromeHeight: islandHandleHeight + contentPadding
+@@ -137,7 +139,7 @@
+ 
+     readonly property int gridColumns: panelColumnsFor(overviewId)
+     // Cells ignore density so saved layouts and art sizes hold; only the gaps step.
+-    readonly property real gridRowUnit: 96
++    readonly property real gridRowUnit: 96 * olcek // dux-ozel: olcekli
+     readonly property real gridGap: CcMetrics.gridGap
+     readonly property real tabMinHeight: heightForRows(minimumTabRows)
+     readonly property real tabDefaultHeight: heightForRows(defaultTabRows)
+diff -ruN -x .taban-surum -x '.qmlls*' taban/Modules/DDash/Media/MediaArtView.qml ui/Modules/DDash/Media/MediaArtView.qml
+--- taban/Modules/DDash/Media/MediaArtView.qml	2010-06-14 16:28:28.000000000 +0300
++++ ui/Modules/DDash/Media/MediaArtView.qml	2026-11-13 03:58:22.265711158 +0300
+@@ -63,6 +63,7 @@
+             cornerRadius: 0
+             placeholderIconSize: DashMetrics.mediaArtPlaceholderIcon
+             artUrl: root.holdArt ? "" : root.player.presentation?.artUrl ?? ""
++            youtubeHd: true
+         }
+ 
+         Loader {
+diff -ruN -x .taban-surum -x '.qmlls*' taban/Modules/DDash/Media/MediaChromeBase.qml ui/Modules/DDash/Media/MediaChromeBase.qml
+--- taban/Modules/DDash/Media/MediaChromeBase.qml	2013-07-24 15:34:10.000000000 +0300
++++ ui/Modules/DDash/Media/MediaChromeBase.qml	2026-11-13 03:58:22.266053135 +0300
+@@ -72,7 +72,7 @@
+         Loader {
+             anchors.fill: parent
+             anchors.margins: Theme.layerOutlineWidth
+-            active: root.player.wallpaperEnabled && !!root.presentation
++            active: false && !!root.presentation // dux-ozel: bulanik kapak zemini kaldirildi
+ 
+             sourceComponent: MediaArtBackdrop {
+                 radius: root.backdropRadius - Theme.layerOutlineWidth
+diff -ruN -x .taban-surum -x '.qmlls*' taban/Modules/DDash/MediaPlayerTab.qml ui/Modules/DDash/MediaPlayerTab.qml
+--- taban/Modules/DDash/MediaPlayerTab.qml	2007-11-05 04:49:58.000000000 +0200
++++ ui/Modules/DDash/MediaPlayerTab.qml	2026-11-13 03:58:22.266776057 +0300
+@@ -25,7 +25,7 @@
+     property Item lyricsOpener: null
+     readonly property var presentation: mediaPresentation.current
+     readonly property bool idle: !presentation
+-    property bool wallpaperEnabled: MediaOptions.albumArtBackdrop
++    property bool wallpaperEnabled: false // dux-ozel: kapak zemini kapali
+     property string panel: ""
+     property Item panelOpener: null
+     property Item contentViewport: null
+diff -ruN -x .taban-surum -x '.qmlls*' taban/Modules/DDash/Overview/MediaOverviewCard.qml ui/Modules/DDash/Overview/MediaOverviewCard.qml
+--- taban/Modules/DDash/Overview/MediaOverviewCard.qml	2001-03-15 12:52:43.000000000 +0200
++++ ui/Modules/DDash/Overview/MediaOverviewCard.qml	2026-11-13 03:58:22.267986416 +0300
+@@ -61,7 +61,7 @@
+     Loader {
+         anchors.fill: parent
+         anchors.margins: -root.pad
+-        active: root.live && MediaOptions.albumArtBackdrop && !!root.activePlayer
++        active: false && !!root.activePlayer // dux-ozel: bulanik kapak zemini kaldirildi
+ 
+         sourceComponent: MediaArtBackdrop {
+             radius: root.radius
+@@ -110,6 +110,7 @@
+                 anchors.fill: parent
+                 cornerRadius: 0
+                 artUrl: root.artUrl
++                youtubeHd: true
+             }
+         }
+ 
+diff -ruN -x .taban-surum -x '.qmlls*' taban/Modules/Dock/DockAppButton.qml ui/Modules/Dock/DockAppButton.qml
+--- taban/Modules/Dock/DockAppButton.qml	2002-02-08 07:21:09.000000000 +0200
++++ ui/Modules/Dock/DockAppButton.qml	2026-11-13 03:58:22.269227646 +0300
+@@ -33,6 +33,8 @@
+         const enlarged = options?.enlargeOnHover ? (options?.enlargePercentage ?? 125) / 100 : 1;
+         return Math.max(1, magnified * enlarged);
+     }
++    // dux-ozel: fiziksel piksel oranı (simge dokuları keskin kalsın)
++    readonly property real duxDpr: Math.max(1, Screen.devicePixelRatio)
+     readonly property bool indicatorAtFarEdge: root.options.position === SettingsData.Position.Bottom || root.options.position === SettingsData.Position.Right
+     readonly property bool indicatorInPadding: !(root.dockApps?.barHosted ?? false)
+     readonly property real indicatorThickness: indicatorInPadding ? root.options.spacing : Math.max(0, ((isVertical ? width : height) - actualIconSize) / 2)
+@@ -467,7 +469,13 @@
+             id: iconSlot
+ 
+             anchors.fill: parent
+-            scale: root.options?.enlargeOnHover && root.isHovered ? (root.options?.enlargePercentage ?? 125) / 100 : 1
++            scale: root.isHovered && !root.dragging ? 1.18 : 1.0
++            transform: Translate {
++                id: hoverLift
++                y: root.isHovered && !root.dragging ? -3 : 0
++                Behavior on y { NumberAnimation { duration: 170; easing.type: Easing.OutCubic } }
++            }
++            Behavior on scale { NumberAnimation { duration: 170; easing.type: Easing.OutCubic } }
+ 
+             AppIconRenderer {
+                 id: coreIcon
+@@ -491,7 +499,8 @@
+                 width: displaySize
+                 height: displaySize
+                 fillMode: Image.PreserveAspectFit
+-                sourceSize: Qt.size(displaySize * root.iconLoadScale, displaySize * root.iconLoadScale)
++                // dux-ozel: gösterim × dpr × büyütme × 2 (küçültürken mipmap ile keskin)
++                sourceSize: Qt.size(displaySize * root.iconLoadScale * root.duxDpr * 2, displaySize * root.iconLoadScale * root.duxDpr * 2)
+                 source: {
+                     if (!appData || appData.appId === "__SEPARATOR__") {
+                         return "";
+@@ -506,12 +515,16 @@
+                 asynchronous: true
+                 visible: status === Image.Ready && !coreIcon.visible
+                 opacity: root.isMinimized ? 0.4 : 1
+-                layer.enabled: appData && Paths.isDmsAppId(appData.appId)
++                // dux-ozel: tüm simgelerde hafif doygunluk artışı (daha canlı renkler); Dux simgeleri tema renginde kalır
++                readonly property bool duxSimgesi: !!appData && Paths.isDmsAppId(appData.appId)
++                layer.enabled: true
+                 layer.smooth: true
+                 layer.mipmap: true
++                layer.textureSize: Qt.size(Math.ceil(displaySize * root.iconLoadScale * root.duxDpr), Math.ceil(displaySize * root.iconLoadScale * root.duxDpr))
+                 layer.effect: MultiEffect {
+-                    saturation: 0
+-                    colorization: 1
++                    saturation: iconImg.duxSimgesi ? 0 : 0.35
++                    contrast: iconImg.duxSimgesi ? 0 : 0.08
++                    colorization: iconImg.duxSimgesi ? 1 : 0
+                     colorizationColor: Theme.primary
+                 }
+             }
+diff -ruN -x .taban-surum -x '.qmlls*' taban/Modules/Dock/DockBody.qml ui/Modules/Dock/DockBody.qml
+--- taban/Modules/Dock/DockBody.qml	2019-03-01 11:47:32.000000000 +0300
++++ ui/Modules/Dock/DockBody.qml	2026-11-13 03:58:22.270858944 +0300
+@@ -25,6 +25,7 @@
+         closeExpansion();
+         tooltipRevealDelay.stop();
+         dockTooltip.hide();
++        dockPreview.hide();
+         forceActiveFocus();
+     }
+     function addWidget(widgetId) {
+@@ -267,8 +268,11 @@
+             dockLease.release();
+             dockLease.dockId = currentDockId;
+         }
+-        const presented = dock.geometryReady && (hostWindow?.visible ?? true) && (dock.reveal || slideXSpring.running || slideYSpring.running) && dock.hasApps;
+-        const phase = !presented ? "hidden" : ((!dock.reveal && (slideXSpring.running || slideYSpring.running)) ? "closing" : ((slideXSpring.running || slideYSpring.running) ? "opening" : "open"));
++        // dux-ozel: tam açıkken kapanış başladığında yay henüz "çalışıyor" olmayabilir; konum hedefte değilse hâlâ görünür say
++        const sliding = slideXSpring.running || slideYSpring.running || Math.abs(dockSlide.x - dockSlide.targetX) > 0.5 || Math.abs(dockSlide.y - dockSlide.targetY) > 0.5;
++        const presented = dock.geometryReady && (hostWindow?.visible ?? true) && (dock.reveal || sliding) && dock.hasApps;
++        // dux-ozel: kapanırken de çerçeve arka planı simgelerle birlikte kaysın (bir anda kaybolmasın)
++        const phase = !presented ? "hidden" : ((sliding && dock.reveal) ? "opening" : "open");
+         const bodyX = dock._dockWindowOriginX() + dockBackground.x + dockContainer.x + dockMouseArea.x + dockCore.x;
+         const bodyY = dock._dockWindowOriginY() + dockBackground.y + dockContainer.y + dockMouseArea.y + dockCore.y;
+         const bodyW = dock.hasApps ? dockBackground.width : 0;
+@@ -344,7 +348,9 @@
+         onTriggered: dock._syncDockChromeState()
+     }
+ 
+-    readonly property var slideSpringParams: dock.usesConnectedFrameChrome ? Theme.springPreset("default", Theme.variantDuration(Theme.popoutAnimationDuration, dock.reveal)) : Theme.springPreset("fast", Theme.shortDuration)
++    // dux-ozel: açılış ve kapanış aynı yumuşak, sönümlü hareket (çerçeveden süzülerek çıkıp girsin)
++    // dux-ozel: dock acilis/kapanis animasyonu hizlandirildi (1.9 -> 0.9)
++    readonly property var slideSpringParams: dock.usesConnectedFrameChrome ? Theme.springPreset("defaultSpatial", Theme.popoutAnimationDuration * 0.9) : Theme.springPreset("fast", Theme.shortDuration)
+ 
+     SpringMotion {
+         id: slideXSpring
+@@ -455,6 +461,7 @@
+         if (!reveal) {
+             tooltipRevealDelay.stop();
+             dockTooltip.hide();
++            dockPreview.hide();
+         } else {
+             tooltipRevealDelay.restart();
+         }
+@@ -584,6 +591,21 @@
+         persistent: dock.config.enabled && (dock.hostWindow?.visible ?? false) && !dock.fullscreenOnScreen
+     }
+ 
++    // dux-ozel: uygulama adı yerine pencere önizlemesi
++    DockWindowPreview {
++        id: dockPreview
++        targetScreen: dock.screen
++        // Önizlemenin üzerindeyken dock geri çekilmesin
++        onHoveredChanged: {
++            if (hovered) {
++                dock.revealSticky = true;
++                revealHold.stop();
++            } else {
++                revealHold.restart();
++            }
++        }
++    }
++
+     Timer {
+         id: tooltipRevealDelay
+         interval: 250
+@@ -593,8 +615,29 @@
+ 
+     function showTooltipForHoveredButton() {
+         dockTooltip.hide();
+-        if (dock.editMode || !dock.hoveredButton || !dock.reveal || slideXSpring.running || slideYSpring.running)
++        dockPreview.requestHide();
++        if (dock.editMode || !dock.hoveredButton || !dock.reveal)
+             return;
++        // dux-ozel: dock hâlâ kayıyorsa vazgeçme, kısa süre sonra yeniden dene
++        if (slideXSpring.running || slideYSpring.running) {
++            tooltipRevealDelay.restart();
++            return;
++        }
++
++        // dux-ozel: ad balonu gösterme; açık penceresi olan uygulamada canlı önizleme göster
++        if (!dock.isVertical && typeof dock.hoveredButton.getGroupedToplevels === "function") {
++            const btn = dock.hoveredButton;
++            const grouped = btn.getGroupedToplevels();
++            const single = btn.getToplevelObject ? btn.getToplevelObject() : null;
++            const list = grouped.length > 0 ? grouped : (single ? [single] : []);
++            if (list.length > 0) {
++                const pos = btn.mapToItem(null, 0, 0);
++                const sh = dock.screen ? dock.screen.height : 0;
++                const fromEdge = dockGeometry.bodyEdgeMargin + dockBackground.height + dock.borderThickness + Theme.spacingS;
++                dockPreview.show(list, pos.x + btn.width / 2 + adjacentLeftBarWidth, sh - fromEdge, dock.screen);
++            }
++        }
++        return;
+ 
+         const buttonLocalPos = dock.hoveredButton.mapToItem(null, 0, 0);
+         const tooltipText = dock.hoveredButton.tooltipText || "";
+@@ -715,51 +758,69 @@
+                 clip: false
+                 opacity: dock.startupRevealDone ? 1 : 0
+ 
+-                transform: Translate {
+-                    id: dockSlide
+-
+-                    readonly property real targetX: {
+-                        if (!dock.isVertical)
+-                            return 0;
+-                        if (dock.reveal)
+-                            return 0;
+-                        if (dock.usesConnectedFrameChrome) {
+-                            const retractDist = dockBackground.width + dock.config.spacing + 10;
+-                            return dock.config.position === SettingsData.Position.Right ? retractDist : -retractDist;
++                readonly property real slideProgress: dock.isVertical
++                    ? (dockBackground.width > 0 ? Math.max(0, Math.min(1, 1 - Math.abs(dockSlide.x) / (dockBackground.width + 18))) : 1)
++                    : (dockBackground.height > 0 ? Math.max(0, Math.min(1, 1 - Math.abs(dockSlide.y) / (dockBackground.height + 18))) : 1)
++                readonly property real entranceScale: 0.86 + 0.14 * slideProgress
++
++                transform: [
++                    Scale {
++                        origin.x: dock.isVertical
++                            ? (dock.config.position === SettingsData.Position.Right ? dockBackground.x + dockBackground.width : dockBackground.x)
++                            : (dockBackground.x + dockBackground.width / 2)
++                        origin.y: dock.isVertical
++                            ? (dockBackground.y + dockBackground.height / 2)
++                            : (dock.config.position === SettingsData.Position.Bottom ? dockBackground.y + dockBackground.height : dockBackground.y)
++                        xScale: dockContainer.entranceScale
++                        yScale: dockContainer.entranceScale
++                    },
++                    Translate {
++                        id: dockSlide
++
++                        readonly property real targetX: {
++                            if (!dock.isVertical)
++                                return 0;
++                            if (dock.reveal)
++                                return 0;
++                            if (dock.usesConnectedFrameChrome) {
++                                const retractDist = dockBackground.width + dock.config.spacing + 10;
++                                return dock.config.position === SettingsData.Position.Right ? retractDist : -retractDist;
++                            }
++                            const hideDistance = dockGeometry.motionThickness + 10;
++                            if (dock.config.position === SettingsData.Position.Right) {
++                                return hideDistance;
++                            } else {
++                                return -hideDistance;
++                            }
+                         }
+-                        const hideDistance = dockGeometry.motionThickness + 10;
+-                        if (dock.config.position === SettingsData.Position.Right) {
+-                            return hideDistance;
+-                        } else {
+-                            return -hideDistance;
+-                        }
+-                    }
+-                    readonly property real targetY: {
+-                        if (dock.isVertical)
+-                            return 0;
+-                        if (dock.reveal)
+-                            return 0;
+-                        if (dock.usesConnectedFrameChrome) {
+-                            const retractDist = dockBackground.height + dock.config.spacing + 10;
+-                            return dock.config.position === SettingsData.Position.Bottom ? retractDist : -retractDist;
++                        readonly property real targetY: {
++                            if (dock.isVertical)
++                                return 0;
++                            if (dock.reveal)
++                                return 0;
++                            if (dock.usesConnectedFrameChrome) {
++                                const retractDist = dockBackground.height + dock.config.spacing + 10;
++                                return dock.config.position === SettingsData.Position.Bottom ? retractDist : -retractDist;
++                            }
++                            const hideDistance = dockGeometry.motionThickness + 10;
++                            if (dock.config.position === SettingsData.Position.Bottom) {
++                                return hideDistance;
++                            } else {
++                                return -hideDistance;
++                            }
+                         }
+-                        const hideDistance = dockGeometry.motionThickness + 10;
+-                        if (dock.config.position === SettingsData.Position.Bottom) {
+-                            return hideDistance;
+-                        } else {
+-                            return -hideDistance;
+-                        }
+-                    }
+ 
+-                    x: dock.isVertical ? slideXSpring.value : 0
+-                    y: !dock.isVertical ? slideYSpring.value : 0
++                        x: dock.isVertical ? slideXSpring.value : 0
++                        y: !dock.isVertical ? slideYSpring.value : 0
+ 
+-                    onTargetXChanged: slideXSpring.retarget(targetX)
+-                    onTargetYChanged: slideYSpring.retarget(targetY)
++                        onTargetXChanged: slideXSpring.retarget(targetX)
++                        onTargetYChanged: slideYSpring.retarget(targetY)
+ 
+-                    onXChanged: dock._queueSlideSync()
+-                    onYChanged: dock._queueSlideSync()
+-                }
++                        // dux-ozel: kapanırken çerçeve durumunu da her adımda güncelle (son karede gizlensin)
++                        onXChanged: { dock._queueSlideSync(); if (!dock.reveal) dockChromeSync.schedule(); }
++                        onYChanged: { dock._queueSlideSync(); if (!dock.reveal) dockChromeSync.schedule(); }
++                    }
++                ]
+ 
+                 Item {
+                     id: dockBackground
+@@ -782,7 +843,9 @@
+                     MorphSurface {
+                         motion: surfaceMotion
+                         anchors.fill: parent
+-                        visible: !usesConnectedFrameChrome && (!FrameTransitionState.effectiveConnectedFrameModeActive || dock.reveal)
++                        // dux-ozel: kapanırken çerçevenin arka planı önden gidebiliyor; dock kendi arka planını da
++                        // çizsin ki simgeler ve müzik bölümü bir an bile arka plansız kalmasın
++                        visible: (!usesConnectedFrameChrome && (!FrameTransitionState.effectiveConnectedFrameModeActive || dock.reveal)) || (usesConnectedFrameChrome && !dock.reveal && (slideXSpring.running || slideYSpring.running))
+                         color: dock.surfaceColor
+                     }
+ 
+diff -ruN -x .taban-surum -x '.qmlls*' taban/Modules/Dock/DockHoverBounce.qml ui/Modules/Dock/DockHoverBounce.qml
+--- taban/Modules/Dock/DockHoverBounce.qml	2007-02-14 15:55:58.000000000 +0200
++++ ui/Modules/Dock/DockHoverBounce.qml	2026-11-13 03:58:22.272650298 +0300
+@@ -10,7 +10,8 @@
+     property int position: SettingsData.Position.Bottom
+     property real distance: 40
+     property real offset: 0
+-    readonly property bool enabled: !Theme.springMotionDisabled && !barHosted
++    // dux-ozel: üzerine gelme zıplaması kapalı (kapanışta sıçrama yapıyordu)
++    readonly property bool enabled: false
+     readonly property real direction: position === SettingsData.Position.Top || position === SettingsData.Position.Left ? 1 : -1
+ 
+     onHoveredChanged: {
+diff -ruN -x .taban-surum -x '.qmlls*' taban/Modules/Dock/DockLauncherButton.qml ui/Modules/Dock/DockLauncherButton.qml
+--- taban/Modules/Dock/DockLauncherButton.qml	2013-08-08 03:30:19.000000000 +0300
++++ ui/Modules/Dock/DockLauncherButton.qml	2026-11-13 03:58:22.272992936 +0300
+@@ -64,7 +64,8 @@
+             anchors.centerIn: parent
+             width: actualIconSize
+             height: actualIconSize
+-            scale: root.options?.enlargeOnHover && root.isHovered ? (root.options?.enlargePercentage ?? 125) / 100 : 1
++            scale: root.isHovered ? 1.18 : 1.0
++            Behavior on scale { NumberAnimation { duration: 170; easing.type: Easing.OutCubic } }
+ 
+             LauncherLogo {
+                 anchors.centerIn: parent
+diff -ruN -x .taban-surum -x '.qmlls*' taban/Modules/Dock/DockTrashButton.qml ui/Modules/Dock/DockTrashButton.qml
+--- taban/Modules/Dock/DockTrashButton.qml	2021-09-11 04:04:15.000000000 +0300
++++ ui/Modules/Dock/DockTrashButton.qml	2026-11-13 03:58:22.273384417 +0300
+@@ -67,7 +67,8 @@
+             anchors.centerIn: parent
+             width: actualIconSize - 4
+             height: actualIconSize - 4
+-            scale: root.options?.enlargeOnHover && root.isHovered ? (root.options?.enlargePercentage ?? 125) / 100 : 1
++            scale: root.isHovered ? 1.18 : 1.0
++            Behavior on scale { NumberAnimation { duration: 170; easing.type: Easing.OutCubic } }
+ 
+             readonly property string iconPath: Paths.resolveIconPath(TrashService.isEmpty ? "user-trash" : "user-trash-full")
+ 
+diff -ruN -x .taban-surum -x '.qmlls*' taban/Modules/Dock/DockWindowPreview.qml ui/Modules/Dock/DockWindowPreview.qml
+--- taban/Modules/Dock/DockWindowPreview.qml	1970-01-01 02:00:00.000000000 +0200
++++ ui/Modules/Dock/DockWindowPreview.qml	2026-11-13 04:06:41.187897096 +0300
+@@ -0,0 +1,189 @@
++import QtQuick
++import QtQuick.Effects
++import Quickshell
++import Quickshell.Wayland
++import qs.Common
++import qs.Services
++import qs.Widgets
++
++// dux-ozel: Dock simgesinin üzerine gelince uygulamanın açık pencerelerinin canlı önizlemesi.
++PanelWindow {
++    id: root
++    WlrLayershell.namespace: "dms:dock-preview"
++
++    property var toplevels: []
++    property real targetX: 0
++    property real targetY: 0
++    property var targetScreen: null
++    property bool shown: false
++
++    readonly property int thumbHeight: 150
++    readonly property int pad: Theme.spacingS
++
++    function show(list, x, y, screen) {
++        toplevels = list;
++        targetScreen = screen ?? null;
++        targetX = x;
++        targetY = y;
++        shown = list.length > 0;
++        hideDelay.stop();
++    }
++
++    function hide() {
++        hideDelay.stop();
++        shown = false;
++    }
++
++    // Simgeden önizlemeye geçerken hemen kapanmasın
++    function requestHide() {
++        if (shown)
++            hideDelay.restart();
++    }
++
++    readonly property bool hovered: previewHover.hovered
++
++    Timer {
++        id: hideDelay
++        interval: 220
++        onTriggered: if (!previewHover.hovered) root.shown = false
++    }
++
++    // dux-ozel (13 Kasım): pencere SABİT boyutlu (ekran genişliği); simge değişince yalnız kart kayar/boyutlanır.
++    // Eskiden layer-shell penceresi her geçişte yeniden boyutlanıp taşınıyordu → eski boyutun artığı (hayalet kutu).
++    screen: targetScreen
++    // dux-ozel: içerik yeniden kurulurken genişlik anlık 0'a düşmesin — son geçerli genişliği tut
++    property real kartW: 1
++    readonly property real _icerikW: row.implicitWidth
++    on_IcerikWChanged: if (_icerikW > 8 || root.toplevels.length === 0) kartW = Math.max(1, _icerikW + pad * 2)
++    readonly property real kartX: {
++        const screenWidth = targetScreen?.width ?? Screen.width;
++        return Math.round(Math.max(Theme.spacingS, Math.min(screenWidth - kartW - Theme.spacingS, targetX - kartW / 2)));
++    }
++    implicitHeight: thumbHeight + pad * 2
++    color: "transparent"
++    mask: shown ? kartBolge : emptyMask
++    Region { id: emptyMask }
++    Region { id: kartBolge; item: card }
++    visible: shown || card.opacity > 0
++    WlrLayershell.layer: WlrLayershell.Overlay
++    WlrLayershell.exclusiveZone: -1
++
++    anchors {
++        top: true
++        left: true
++        right: true
++    }
++
++    margins {
++        top: Math.round(Math.max(Theme.spacingS, targetY - implicitHeight))
++    }
++
++    Rectangle {
++        id: card
++        x: root.kartX
++        y: 0
++        width: root.kartW
++        height: parent.height
++        clip: true
++        color: Theme.surfaceContainer
++        radius: Theme.cornerRadius
++        border.width: 1
++        border.color: Theme.withAlpha(Theme.outline, 0.25)
++        opacity: root.shown ? 1 : 0
++        scale: root.shown ? 1 : 0.94
++        transformOrigin: Item.Bottom
++        readonly property bool kaydir: root.shown && opacity > 0.6
++        Behavior on x { enabled: card.kaydir; NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
++        Behavior on width { enabled: card.kaydir; NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
++
++        HoverHandler {
++            id: previewHover
++            onHoveredChanged: if (!hovered) root.requestHide()
++        }
++
++        Behavior on opacity {
++            NumberAnimation {
++                duration: Theme.mediumDuration
++                easing.type: Easing.OutCubic
++            }
++        }
++        Behavior on scale {
++            NumberAnimation {
++                duration: Theme.mediumDuration
++                easing.type: Easing.OutCubic
++            }
++        }
++
++        Row {
++            id: row
++            anchors.centerIn: parent
++            spacing: root.pad
++
++            Repeater {
++                model: root.toplevels // dux-ozel: kapanırken boşaltma (kart çubuğa büzülüyordu)
++
++                delegate: Item {
++                    id: thumb
++                    required property var modelData
++                    readonly property real ratio: {
++                        const w = shot.sourceSize.width;
++                        const h = shot.sourceSize.height;
++                        return (w > 0 && h > 0) ? Math.min(2.4, Math.max(0.5, w / h)) : 16 / 10;
++                    }
++                    width: Math.round(root.thumbHeight * ratio)
++                    height: root.thumbHeight
++
++                    ScreencopyView {
++                        id: shot
++                        anchors.fill: parent
++                        captureSource: root.visible ? thumb.modelData : null // dux-ozel: sönerken de canlı kalsın
++                        live: true
++                        visible: false
++                    }
++
++                    Rectangle {
++                        id: thumbMask
++                        anchors.fill: parent
++                        radius: Theme.cornerRadiusXS
++                        visible: false
++                        layer.enabled: true
++                    }
++
++                    // Tıklayınca o pencereye git
++                    MouseArea {
++                        id: thumbMouse
++                        anchors.fill: parent
++                        hoverEnabled: true
++                        cursorShape: Qt.PointingHandCursor
++                        z: 2
++                        onClicked: {
++                            CompositorService.activateToplevel(thumb.modelData);
++                            root.hide();
++                        }
++                    }
++
++                    Rectangle {
++                        anchors.fill: parent
++                        anchors.margins: -3
++                        radius: Theme.cornerRadiusXS + 3
++                        color: "transparent"
++                        border.width: 2
++                        border.color: Theme.primary
++                        opacity: thumbMouse.containsMouse ? 1 : 0
++                        z: 3
++                        Behavior on opacity { NumberAnimation { duration: Theme.shortDuration } }
++                    }
++
++                    MultiEffect {
++                        anchors.fill: parent
++                        source: shot
++                        maskEnabled: true
++                        maskSource: thumbMask
++                        maskThresholdMin: 0.5
++                        maskSpreadAtMin: 1.0
++                    }
++                }
++            }
++        }
++    }
++}
+diff -ruN -x .taban-surum -x '.qmlls*' taban/Modules/OSD/BrightnessOSD.qml ui/Modules/OSD/BrightnessOSD.qml
+--- taban/Modules/OSD/BrightnessOSD.qml	2014-10-19 04:35:01.000000000 +0300
++++ ui/Modules/OSD/BrightnessOSD.qml	2026-11-13 03:58:22.274251277 +0300
+@@ -1,4 +1,6 @@
+ import QtQuick
++import Quickshell
++import Quickshell.Io
+ import qs.Common
+ import qs.Modules.ControlCenter.Details
+ import qs.Services
+@@ -8,6 +10,16 @@
+ 
+     osdKind: "brightness"
+ 
++    // dux-ozel: sağ panel açıkken (ses/parlaklık oradan ayarlanırken) bu gösterge çıkmasın
++    FileView {
++        id: sagPanelDurum
++        path: Quickshell.env("XDG_RUNTIME_DIR") + "/sag-panel-durum"
++        watchChanges: true
++        printErrors: false
++        onFileChanged: reload()
++    }
++    readonly property bool sagPanelAcik: sagPanelDurum.text().trim() === "1"
++
+     readonly property var device: BrightnessService.getCurrentDeviceInfo()
+     property int displayLevel: BrightnessService.brightnessLevel
+ 
+@@ -50,7 +62,7 @@
+ 
+         function onBrightnessChanged(showOsd) {
+             root.displayLevel = BrightnessService.brightnessLevel;
+-            if (showOsd && SettingsData.osdBrightnessEnabled)
++            if (showOsd && SettingsData.osdBrightnessEnabled && !root.sagPanelAcik)
+                 root.show();
+         }
+     }
+diff -ruN -x .taban-surum -x '.qmlls*' taban/Modules/OSD/VolumeOSD.qml ui/Modules/OSD/VolumeOSD.qml
+--- taban/Modules/OSD/VolumeOSD.qml	2009-08-21 04:20:56.000000000 +0300
++++ ui/Modules/OSD/VolumeOSD.qml	2026-11-13 03:58:22.274690009 +0300
+@@ -1,4 +1,6 @@
+ import QtQuick
++import Quickshell
++import Quickshell.Io
+ import qs.Common
+ import qs.Modules.ControlCenter.Details
+ import qs.Services
+@@ -8,6 +10,16 @@
+ 
+     osdKind: "volume"
+ 
++    // dux-ozel: sağ panel açıkken (ses/parlaklık oradan ayarlanırken) bu gösterge çıkmasın
++    FileView {
++        id: sagPanelDurum
++        path: Quickshell.env("XDG_RUNTIME_DIR") + "/sag-panel-durum"
++        watchChanges: true
++        printErrors: false
++        onFileChanged: reload()
++    }
++    readonly property bool sagPanelAcik: sagPanelDurum.text().trim() === "1"
++
+     readonly property var audio: AudioService.sink?.audio ?? null
+ 
+     iconName: AudioService.sinkVolumeIconName
+@@ -37,12 +49,12 @@
+         target: root.audio
+ 
+         function onVolumeChanged() {
+-            if (SettingsData.osdVolumeEnabled)
++            if (SettingsData.osdVolumeEnabled && !root.sagPanelAcik)
+                 root.show();
+         }
+ 
+         function onMutedChanged() {
+-            if (SettingsData.osdVolumeEnabled)
++            if (SettingsData.osdVolumeEnabled && !root.sagPanelAcik)
+                 root.show();
+         }
+     }
+diff -ruN -x .taban-surum -x '.qmlls*' taban/Modules/Plugins/PluginComponent.qml ui/Modules/Plugins/PluginComponent.qml
+--- taban/Modules/Plugins/PluginComponent.qml	2011-10-10 07:46:59.000000000 +0300
++++ ui/Modules/Plugins/PluginComponent.qml	2026-11-13 04:07:59.276584987 +0300
+@@ -203,6 +203,7 @@
+ 
+     BasePill {
+         id: horizontalPill
++        widgetBackground: false // dux-ozel: eklenti hapları da diğer simgeler gibi zeminsiz
+         visible: !isVertical && hasHorizontalPill
+         opacity: root.effectiveVisible ? 1 : 0
+         axis: root.axis
+@@ -249,6 +250,7 @@
+ 
+     BasePill {
+         id: verticalPill
++        widgetBackground: false // dux-ozel
+         visible: isVertical && hasVerticalPill
+         opacity: root.effectiveVisible ? 1 : 0
+         axis: root.axis
+diff -ruN -x .taban-surum -x '.qmlls*' taban/Modules/SurfaceWidgets/ApplicationStrip.qml ui/Modules/SurfaceWidgets/ApplicationStrip.qml
+--- taban/Modules/SurfaceWidgets/ApplicationStrip.qml	2029-01-29 01:51:40.000000000 +0300
++++ ui/Modules/SurfaceWidgets/ApplicationStrip.qml	2026-11-13 03:58:22.275165075 +0300
+@@ -431,7 +431,7 @@
+     })
+     onModelOptionsChanged: modelUpdate.schedule()
+     onDockScreenChanged: modelUpdate.schedule()
+-    readonly property var visibleWindows: options.currentWorkspace && dockScreen ? CompositorService.filterCurrentWorkspace(CompositorService.sortedToplevels, dockScreen.name) : CompositorService.sortedToplevels
++    readonly property var visibleWindows: (options.currentWorkspace && dockScreen ? CompositorService.filterCurrentWorkspace(CompositorService.sortedToplevels, dockScreen.name) : CompositorService.sortedToplevels).filter(t => !CompositorService._hyprInOzelAlan(t))
+     onVisibleWindowsChanged: modelUpdate.schedule()
+     readonly property string windowMetadata: JSON.stringify(visibleWindows.map(toplevel => [toplevel.appId, ["org.quickshell", "dev.duxlabs.shell", "com.danklinux.dms"].includes(toplevel.appId) ? toplevel.title : "", options.isolateDisplays ? (toplevel.screens || []).map(screen => screen.name) : null]))
+     onWindowMetadataChanged: modelUpdate.schedule()
+diff -ruN -x .taban-surum -x '.qmlls*' taban/Services/AppSearchService.qml ui/Services/AppSearchService.qml
+--- taban/Services/AppSearchService.qml	2001-04-06 10:45:47.000000000 +0300
++++ ui/Services/AppSearchService.qml	2026-11-29 01:42:56.480226333 +0300
+@@ -815,7 +815,10 @@
+             appCategories.forEach(cat => categories.add(cat));
+         }
+ 
+-        _cachedCategories = Array.from(categories).sort();
++        // 2026-11-29 (Claude): "Tümü" her zaman başta kalsın (alfabetik sırada "Araçlar" öne geçip
++        // menü açılışta yanlışlıkla "Araçlar" filtresi seçili gibi görünüyordu)
++        const tumu = I18n.tr("All");
++        _cachedCategories = [tumu].concat(Array.from(categories).filter(c => c !== tumu).sort());
+         return _cachedCategories;
+     }
+ 
+diff -ruN -x .taban-surum -x '.qmlls*' taban/Services/CompositorService.qml ui/Services/CompositorService.qml
+--- taban/Services/CompositorService.qml	2009-12-12 07:52:00.000000000 +0200
++++ ui/Services/CompositorService.qml	2026-11-13 03:58:22.276775911 +0300
+@@ -263,12 +263,48 @@
+             NiriService.closeOverview();
+     }
+ 
++    // dux-ozel: Hyprland'de küçültme yok; pencereyi gizli "kucuk" alanına taşıyarak taklit et
++    function _hyprToplevelFor(toplevel) {
++        if (!isHyprland || !toplevel)
++            return null;
++        return Hyprland.toplevels.values.find(t => t.wayland === toplevel) ?? null;
++    }
++    // dux-ozel: özel alandaki (Super+D/T/M/R...) uygulamalar dock'ta gösterilmesin; "kucuk" (küçültülmüş) hariç
++    function _hyprInOzelAlan(toplevel) {
++        const ht = _hyprToplevelFor(toplevel);
++        if (!ht)
++            return false;
++        const ad = ht.workspace?.name || ht.lastIpcObject?.workspace?.name || "";
++        return ad.indexOf("special:") === 0 && ad !== "special:kucuk";
++    }
++    function _hyprIsMinimized(toplevel) {
++        const ht = _hyprToplevelFor(toplevel);
++        return !!ht && (ht.workspace?.name === "special:kucuk" || ht.lastIpcObject?.workspace?.name === "special:kucuk");
++    }
++    function _hyprMinimize(toplevel) {
++        const ht = _hyprToplevelFor(toplevel);
++        if (!ht)
++            return false;
++        Hyprland.dispatch(`hl.dsp.window.move({workspace='special:kucuk', follow=false, window='address:${String(ht.address).startsWith("0x") ? ht.address : "0x" + ht.address}'})`);
++        return true;
++    }
++    function _hyprRestore(toplevel) {
++        const ht = _hyprToplevelFor(toplevel);
++        if (!ht)
++            return false;
++        const ws = Hyprland.focusedMonitor?.activeWorkspace?.name ?? "1";
++        Hyprland.dispatch(`hl.dsp.window.move({workspace='${ws}', follow=true, window='address:${String(ht.address).startsWith("0x") ? ht.address : "0x" + ht.address}'})`);
++        return true;
++    }
++
+     function activateToplevel(toplevel) {
+         if (!toplevel)
+             return;
+         closeNiriOverviewOnWindowFocus();
+         if (canMinimize(toplevel) && toplevel.minimized)
+             toplevel.minimized = false;
++        if (_hyprIsMinimized(toplevel))
++            _hyprRestore(toplevel);
+         toplevel.activate();
+     }
+ 
+@@ -276,6 +312,9 @@
+         if (!toplevel)
+             return;
+         if (!canMinimize(toplevel)) {
++            // dux-ozel: odaktaysa küçült, küçükse geri getir
++            if (isHyprland && toplevel.activated && !_hyprIsMinimized(toplevel) && _hyprMinimize(toplevel))
++                return;
+             activateToplevel(toplevel);
+             return;
+         }
+diff -ruN -x .taban-surum -x '.qmlls*' taban/Services/TrackArtService.qml ui/Services/TrackArtService.qml
+--- taban/Services/TrackArtService.qml	2004-04-02 01:58:40.000000000 +0300
++++ ui/Services/TrackArtService.qml	2026-11-13 03:58:22.279542774 +0300
+@@ -100,7 +100,9 @@
+ 
+     function _commit(url, artKey, srcUrl) {
+         if (url !== "" && url === resolvedArtUrl && artKey !== _committedArtKey && srcUrl === _committedSrcUrl) {
+-            loading = false;
++            // dux-ozel: aynı kapaklı yeni parça (aynı albüm) — anahtarı güncelle, yoksa artReadyFor
++            // false kalır ve üst çubuktaki küçük kapak parça boyunca görünmez.
++            _publish({ url: url, key: artKey, source: srcUrl, serial: _requestSerial }, artwork.colors);
+             return;
+         }
+         const candidate = {
+diff -ruN -x .taban-surum -x '.qmlls*' taban/Widgets/DTooltip.qml ui/Widgets/DTooltip.qml
+--- taban/Widgets/DTooltip.qml	2010-12-11 00:57:58.000000000 +0200
++++ ui/Widgets/DTooltip.qml	2026-11-13 03:58:22.281560461 +0300
+@@ -20,13 +20,8 @@
+     property bool shown: false
+ 
+     function show(text, x, y, screen, leftAlign, rightAlign) {
+-        root.text = text;
+-        targetScreen = screen ?? null;
+-        targetX = x;
+-        targetY = y;
+-        alignLeft = leftAlign ?? false;
+-        alignRight = rightAlign ?? false;
+-        shown = true;
++        // dux-ozel: üst bar üzerindeki beyaz tooltip balonları kapatıldı
++        shown = false;
+     }
+ 
+     function hide() {
+diff -ruN -x .taban-surum -x '.qmlls*' taban/Widgets/MediaArtwork.qml ui/Widgets/MediaArtwork.qml
+--- taban/Widgets/MediaArtwork.qml	2020-05-08 11:13:05.000000000 +0300
++++ ui/Widgets/MediaArtwork.qml	2026-11-13 03:58:22.282187600 +0300
+@@ -3,12 +3,28 @@
+ import QtQuick
+ import Quickshell.Widgets
+ import qs.Common
++import qs.Services
+ import qs.DCommon.Widgets
+ 
+ Item {
+     id: root
+ 
+     property string artUrl: ""
++    // dux-ozel: acik olursa YouTube parcalarinda maxresdefault -> hqdefault -> MPRIS kapagi sirasiyla denenir
++    property bool youtubeHd: false
++    property int hdStage: 0
++    readonly property string trackUrl: {
++        const m = MprisController.activePlayer?.metadata;
++        return m && m["xesam:url"] ? m["xesam:url"].toString() : "";
++    }
++    readonly property string youtubeId: {
++        if (!youtubeHd || !(trackUrl.includes("youtube.com") || trackUrl.includes("youtu.be")))
++            return "";
++        const match = trackUrl.match(/(?:youtu\.be\/|v\/|embed\/|watch\?v=|&v=)([A-Za-z0-9_-]{11})/);
++        return match ? match[1] : "";
++    }
++    onYoutubeIdChanged: hdStage = 0
++    readonly property string effectiveUrl: youtubeId === "" || hdStage >= 2 ? artUrl : "https://i.ytimg.com/vi/" + youtubeId + (hdStage === 0 ? "/maxresdefault.jpg" : "/hqdefault.jpg")
+     property real placeholderIconSize: Math.min(width, height) * 0.46
+     property real cornerRadius: Math.min(width, height) * 0.22
+     readonly property real renderScale: Window.window?.devicePixelRatio ?? Screen.devicePixelRatio
+@@ -32,11 +48,17 @@
+             id: artwork
+ 
+             anchors.fill: parent
+-            source: root.visible && root.width > 0 ? root.artUrl : ""
++            source: root.visible && root.width > 0 ? root.effectiveUrl : ""
+             asynchronous: true
+             retainWhileLoading: true
+             cache: true
+             fillMode: Image.PreserveAspectCrop
++            smooth: true
++            mipmap: true
++            onStatusChanged: {
++                if (status === Image.Error && root.youtubeId !== "" && root.hdStage < 2)
++                    root.hdStage++;
++            }
+             sourceSize: Qt.size(root.artPixelSize, root.artPixelSize)
+         }
+     }

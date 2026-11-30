@@ -1,0 +1,37 @@
+#!/usr/bin/env python3
+# Açılışta toggles.json içindeki etkin uygulamaları kendi gizli (special) alanlarında döşeli olarak başlatır.
+import json, os, subprocess, shutil
+
+ayar = json.load(open(os.path.expanduser("~/.config/hypr/toggles.json")))["toggles"]
+pencereler = json.loads(subprocess.run(["hyprctl", "clients", "-j"], capture_output=True, text=True).stdout or "[]")
+siniflar = [p.get("class", "") for p in pencereler]
+basliklar = [p.get("title", "") for p in pencereler]
+
+for alan, uygulamalar in ayar.items():
+    for ad, u in uygulamalar.items():
+        if not u.get("enable") or not u.get("command"):
+            continue
+        if not shutil.which(u["command"][0]):
+            continue
+        eslesmeler = [m.get("class", "") for m in u.get("match", [])]
+        basliklar_e = [m.get("title", "") for m in u.get("match", [])]
+        if any(e and e in s for e in eslesmeler for s in siniflar) or any(e and e in b for e in basliklar_e for b in basliklar):
+            continue
+        komut = " ".join(u["command"]).replace("'", "")
+        subprocess.run(["hyprctl", "dispatch", f"hl.dsp.exec_cmd('{komut}', {{workspace='special:{alan} silent'}})"],
+                       capture_output=True)
+
+# 2026-11-17 (Claude): Açılışta uygulamalar (Discord/Telegram/ZapZap) odak isteyince özel alan
+# ekranda açık kalıyordu. İlk 25 saniye boyunca açılan özel alanı gizle; masaüstü boş + duvar kağıdı kalsın.
+import time
+bitis = time.time() + 25
+while time.time() < bitis:
+    time.sleep(1)
+    try:
+        monitorler = json.loads(subprocess.run(["hyprctl", "monitors", "-j"], capture_output=True, text=True).stdout or "[]")
+    except Exception:
+        continue
+    for m in monitorler:
+        ad = (m.get("specialWorkspace") or {}).get("name", "")
+        if ad.startswith("special:"):
+            subprocess.run(["hyprctl", "dispatch", f"hl.dsp.workspace.toggle_special('{ad[len('special:'):]}')"], capture_output=True)

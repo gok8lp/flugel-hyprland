@@ -1,0 +1,12 @@
+[Unit]
+Description=Duvar kağıdı parlaklığına göre Dux açık/koyu tema (tema-oto)
+After=dms.service
+PartOf=dms.service
+
+[Service]
+ExecStart=%h/.local/bin/tema-oto
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=dms.service

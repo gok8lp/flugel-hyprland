@@ -1,0 +1,185 @@
+#!/usr/bin/env python3
+"""arka-uyut: Pildeyken gizli özel alandaki (Super+M/R) uygulamaları dondurur, gerekince uyandırır.
+
+2026-11-29, Claude (Gökalp isteği). macOS App Nap benzeri, sade sürüm.
+- Yalnız pildeyken; alan en az BEKLE saniye gizli kaldıysa dondurur (SIGSTOP, süreç ağacıyla).
+- Spotify yalnız çalmıyorsa dondurulur. Mesajlaşma uygulamaları listede yok (bildirim gelsin).
+- Uyandırma: özel alan ya da müzik/sağ panel açılınca, donmuş pencereye geçilince, şarj takılınca, `arka-uyut coz` (medya tuşları) ve servis durunca.
+Kullanım: arka-uyut            (servis olarak çalışır)
+          arka-uyut coz        (donmuş her şeyi hemen uyandır)
+          arka-uyut durum      (donmuş uygulamaları yaz)
+"""
+import glob, json, os, signal, socket, subprocess, sys, threading, time
+
+UYUTULACAK = {  # pencere sınıfı -> kısa ad
+    "spotify": "Spotify",
+    "Spotify": "Spotify",
+    "md.obsidian.Obsidian": "Obsidian",
+}
+BEKLE = int(os.environ.get("ARKA_UYUT_BEKLE", "120"))  # alan bu kadar saniye gizli kalınca dondur
+ARALIK = int(os.environ.get("ARKA_UYUT_ARALIK", "20"))  # kontrol aralığı (sn)
+DURUM = os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/tmp"), "arka-uyut.json")
+
+donuk = {}           # kök pid -> {"ad":..., "pidler":[...]}
+gizli_beri = {}      # pencere adresi -> ilk gizli görüldüğü an
+kilit = threading.Lock()
+
+
+def hyprctl(*arg):
+    r = subprocess.run(["hyprctl", "-j", *arg], capture_output=True, text=True)
+    return json.loads(r.stdout or "null")
+
+
+def pildemi():
+    for d in glob.glob("/sys/class/power_supply/*"):
+        try:
+            tur = open(d + "/type").read().strip()
+            if tur in ("Mains", "USB", "USB_C", "USB_PD") and open(d + "/online").read().strip() == "1":
+                return False
+        except OSError:
+            continue
+    return True
+
+
+def calmiyor_mu(ad):
+    if ad != "Spotify":
+        return True
+    r = subprocess.run(["playerctl", "-p", "spotify", "status"], capture_output=True, text=True, timeout=3)
+    return r.stdout.strip() != "Playing"
+
+
+def agac(kok):
+    """kök pid ve tüm alt süreçleri"""
+    cocuk = {}
+    for p in os.listdir("/proc"):
+        if p.isdigit():
+            try:
+                ppid = int(open(f"/proc/{p}/stat").read().rsplit(")", 1)[1].split()[1])
+                cocuk.setdefault(ppid, []).append(int(p))
+            except (OSError, IndexError):
+                pass
+    sonuc, yigin = [], [kok]
+    while yigin:
+        p = yigin.pop()
+        sonuc.append(p)
+        yigin.extend(cocuk.get(p, []))
+    return sonuc
+
+
+def sinyal(pidler, sig):
+    for p in pidler:
+        try:
+            os.kill(p, sig)
+        except ProcessLookupError:
+            pass
+
+
+def kaydet():
+    with open(DURUM, "w") as f:
+        json.dump({str(k): v for k, v in donuk.items()}, f)
+
+
+def coz_hepsi(neden):
+    with kilit:
+        if not donuk:
+            return
+        for kok, bilgi in donuk.items():
+            sinyal(bilgi["pidler"], signal.SIGCONT)
+        print(f"uyandırıldı ({neden}): {', '.join(b['ad'] for b in donuk.values())}", flush=True)
+        donuk.clear()
+        gizli_beri.clear()
+        kaydet()
+
+
+def kontrol():
+    if not pildemi():
+        coz_hepsi("şarj takılı")
+        return
+    acik = {m.get("specialWorkspace", {}).get("name") for m in hyprctl("monitors") or []}
+    simdi = time.time()
+    for c in hyprctl("clients") or []:
+        ad = UYUTULACAK.get(c.get("class"))
+        ws = c.get("workspace", {}).get("name", "")
+        if not ad or not ws.startswith("special:") or ws in acik:
+            gizli_beri.pop(c.get("address"), None)
+            continue
+        ilk = gizli_beri.setdefault(c["address"], simdi)
+        kok = c["pid"]
+        if simdi - ilk < BEKLE or kok in donuk or not calmiyor_mu(ad):
+            continue
+        with kilit:
+            pidler = agac(kok)
+            sinyal(pidler, signal.SIGSTOP)
+            donuk[kok] = {"ad": ad, "pidler": pidler, "ws": ws, "adres": c["address"]}
+            kaydet()
+        print(f"donduruldu: {ad} ({len(pidler)} süreç)", flush=True)
+
+
+def olay_dinle():
+    """Hyprland olaylarında (özel alan açılınca, odak değişince) hemen uyandır."""
+    while True:
+        yollar = sorted(glob.glob(os.environ.get("XDG_RUNTIME_DIR", "") + "/hypr/*/.socket2.sock"), key=os.path.getmtime)
+        if not yollar:
+            time.sleep(5)
+            continue
+        try:
+            s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+            s.connect(yollar[-1])
+            tampon = b""
+            while True:
+                veri = s.recv(4096)
+                if not veri:
+                    break
+                tampon += veri
+                *satirlar, tampon = tampon.split(b"\n")
+                for satir in satirlar:
+                    ad, _, deger = satir.decode(errors="ignore").partition(">>")
+                    if not donuk:
+                        continue
+                    alanlar = {b["ws"] for b in donuk.values()}
+                    adresler = {b["adres"].removeprefix("0x") for b in donuk.values()}
+                    if ad == "openlayer" and deger in ("muzik-panel", "sag-panel"):
+                        coz_hepsi("müzik/sağ panel açıldı")  # panellerdeki oynat düğmesi çalışsın
+                    elif ad == "activespecial" and deger.split(",")[0] in alanlar:
+                        coz_hepsi("alan açıldı")
+                    elif ad == "activewindowv2" and deger.removeprefix("0x") in adresler:
+                        coz_hepsi("pencereye geçildi")
+        except OSError:
+            time.sleep(5)
+
+
+def bitir(*_):
+    coz_hepsi("servis durdu")
+    sys.exit(0)
+
+
+def main():
+    if len(sys.argv) > 1 and sys.argv[1] in ("coz", "durum"):
+        try:
+            veri = json.load(open(DURUM))
+        except (OSError, ValueError):
+            veri = {}
+        if sys.argv[1] == "durum":
+            print("\n".join(f"{v['ad']} (pid {k})" for k, v in veri.items()) or "donmuş uygulama yok")
+            return
+        for v in veri.values():
+            sinyal(v["pidler"], signal.SIGCONT)
+        json.dump({}, open(DURUM, "w"))
+        # servis de kendi kaydını temizlesin
+        subprocess.run(["systemctl", "--user", "kill", "--kill-whom=main", "-s", "USR1", "arka-uyut.service"], capture_output=True)
+        return
+    signal.signal(signal.SIGTERM, bitir)
+    signal.signal(signal.SIGINT, bitir)
+    signal.signal(signal.SIGUSR1, lambda *_: coz_hepsi("arka-uyut coz"))
+    threading.Thread(target=olay_dinle, daemon=True).start()
+    while True:
+        try:
+            kontrol()
+        except Exception as e:  # tek bir hata servisi düşürmesin; donmuş kalmasın
+            print("hata:", e, flush=True)
+            coz_hepsi("hata")
+        time.sleep(ARALIK)
+
+
+if __name__ == "__main__":
+    main()
