@@ -2,7 +2,7 @@
 
 Lenovo ThinkBook 16p'deki Arch Linux masaüstüm: Lua ile yazılmış Hyprland ayarları, sıfırdan yazılmış yedi Quickshell paneli, Dux (DankMaterialShell) için kendi yamalarım ve masaüstünü bir arada tutan betikler.
 
-*My Arch Linux + Hyprland desktop: a Lua Hyprland config, seven Quickshell panels written from scratch, my own patches for the Dux (DankMaterialShell) shell, and the scripts that tie it together.*
+*My Arch Linux + Hyprland desktop: a Lua Hyprland config, seven Quickshell panels, runtime patches for Dux (DankMaterialShell), and the scripts that tie it together.*
 
 ![Masaüstü: Dux çubuğu, sol düzen paneli, Bluetooth yörünge widget'ı ve Depthscape derinlikli duvar kâğıdı](ekran/masaustu.png)
 
@@ -20,7 +20,7 @@ Lenovo ThinkBook 16p'deki Arch Linux masaüstüm: Lua ile yazılmış Hyprland a
 
 ## İçindekiler
 
-- [Ne var, ne yok](#ne-var-ne-yok)
+- [Ne var, ne yok (Features)](#ne-var-ne-yok-features)
 - [Hyprland (Lua)](#hyprland-lua)
 - [Quickshell panelleri](#quickshell-panelleri)
 - [Dux yamaları](#dux-yamalari)
@@ -28,19 +28,20 @@ Lenovo ThinkBook 16p'deki Arch Linux masaüstüm: Lua ile yazılmış Hyprland a
 - [Betikler](#betikler)
 - [Tema ve uygulama ayarları](#tema-ve-uygulama-ayarlari)
 - [Sistem parçaları](#sistem-parcalari)
-- [Kurulum](#kurulum)
+- [Gereksinimler (Requirements)](#gereksinimler-requirements)
+- [Kurulum (Install / Usage)](#kurulum-install--usage)
 - [Kısayollar](KISAYOLLAR.md)
 
-## Ne var, ne yok
+## Ne var, ne yok (Features)
 
 | Katman | Kaynak |
 |---|---|
 | Pencere yöneticisi | Hyprland 0.57 (Lua yapılandırma) |
 | Kabuk (bar, başlatıcı, dock, bildirim, kilit) | [Dux](https://github.com/duxlabs-dev/dux-shell) (eski adı DankMaterialShell), `pacman -S dux-shell` |
-| Dux üstündeki değişiklikler | **Benim:** `dux-yamalari/` altındaki 4 yama |
-| Paneller | **Benim:** `quickshell/` altındaki 7 panel |
-| Hyprland ayarları | **Benim:** `hypr/` (dosya düzeni Caelestia'nınkine benzer, içerik bu kurulum için yazıldı) |
-| Betikler ve servisler | **Benim:** `bin/`, `systemd/`, `sistem/` |
+| Dux üstündeki değişiklikler | `dux-yamalari/` altındaki 4 yama |
+| Paneller | `quickshell/` altındaki 7 panel |
+| Hyprland ayarları | `hypr/` (dosya düzeni Caelestia'nınkine benzer, içerik bu kurulum için yazıldı) |
+| Betikler ve servisler | `bin/`, `systemd/`, `sistem/` |
 | Renkler | Duvar kağıdından [matugen](https://github.com/InioX/matugen) ile; `bin/tema-oto` açık/koyu geçişi yapar |
 
 Dux'un kendi kodu bu depoda yok. Yamalar, kurulu Dux sürümüne çalışma anında uygulanır.
@@ -149,9 +150,9 @@ Eklentiler Dux'un eklenti mağazasından kurulur; tam liste ve sürümleri `dms/
 | `greetd/` | `/etc/greetd/` | Giriş ekranı: Dux'un kendi karşılama ekranı (`dms-greeter`) |
 | `pam.d/dankshell-yuz` | `/etc/pam.d/` | Kilit ekranında önce Howdy yüz tanıma, sonra parola |
 
-## Kurulum
+## Gereksinimler (Requirements)
 
-Gereken paketler (Arch):
+Gereken paketler (Arch Linux):
 
 ```sh
 sudo pacman -S hyprland dux-shell dux-gop quickshell matugen cava wtype wl-clipboard cliphist \
@@ -160,6 +161,8 @@ sudo pacman -S hyprland dux-shell dux-gop quickshell matugen cava wtype wl-clipb
 ```
 
 İsteğe bağlı: `howdy` (yüz tanıma, AUR), `hyprland` başlık dosyaları (`dynamic-cursors` derlemek için).
+
+## Kurulum (Install / Usage)
 
 ```sh
 git clone https://github.com/gok8lp/flugel-hyprland
@@ -174,7 +177,7 @@ Kendi bilgisayarınıza göre değiştirmeniz gerekenler: `hypr/monitors.lua` (e
 
 ## Nasıl yapıldı
 
-Bu masaüstünü yapay zekâ kodlama araçlarıyla (Claude Code, Codex, Gemini) birlikte kurdum. Neyin nasıl görüneceğine ve çalışacağına ben karar verdim, her değişikliği kendi bilgisayarımda deneyerek ilerledim; kodu bu araçlarla birlikte yazdım.
+Bu masaüstünü yapay zekâ kodlama ajanlarıyla (Claude Code, Codex, Gemini) birlikte kurdum. Neyin nasıl görüneceğine ve çalışacağına ben karar verdim, her değişikliği kendi bilgisayarımda deneyerek ilerledim ve günlük olarak kullanıyorum.
 
 ## Lisans
 
