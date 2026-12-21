@@ -10,12 +10,29 @@ Scope {
     readonly property string dizin: Quickshell.env("HOME") + "/.config/quickshell/sol-panel"
 
     Variants {
-        model: Quickshell.screens.length > 0 ? [Quickshell.screens[0]] : []
+        model: Quickshell.screens  // 2026-12-17: her monitörde
         delegate: Component {
             PanelWindow {
                 id: pencere
                 required property var modelData
                 screen: modelData
+
+                // 2026-12-17: iki monitörün birleştiği kenarda menü, fare ~350 ms durunca açılır
+                // (monitör değiştirirken geçen fare tetiklemesin); dış kenarlarda hemen açılır.
+                readonly property bool solIc: Quickshell.screens.some(s => s.name !== modelData.name && Math.abs(s.x + s.width - modelData.x) < 2)
+                readonly property bool sagIc: Quickshell.screens.some(s => s.name !== modelData.name && Math.abs(modelData.x + modelData.width - s.x) < 2)
+                Timer {
+                    id: kenarZ
+                    interval: 350
+                    property var izlenen: null
+                    onTriggered: if (izlenen && izlenen.hovered) pencere.hoverDegisti(true)
+                }
+                function kenarHover(h, ic, izlenen) {
+                    if (!h) { kenarZ.stop(); pencere.hoverDegisti(false); return; }
+                    if (pencere.acik || !ic) { pencere.hoverDegisti(true); return; }
+                    kenarZ.izlenen = izlenen;
+                    kenarZ.restart();
+                }
 
                 readonly property int pw: 92
                 readonly property int tetikKalinlik: 3
@@ -118,7 +135,7 @@ Scope {
                     width: pencere.acik ? pencere.pw : pencere.tetikKalinlik
                     height: pencere.acik ? panel.height : pencere.tetikUzunluk
                     anchors.verticalCenter: parent.verticalCenter
-                    HoverHandler { id: serH; onHoveredChanged: pencere.hoverDegisti(hovered) }
+                    HoverHandler { id: serH; onHoveredChanged: pencere.kenarHover(hovered, pencere.solIc, serH) }
                 }
 
                 // ---- Panel ----

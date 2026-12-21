@@ -74,7 +74,7 @@ kopyala "$KOK/dux-yamalari/systemd/ozel.conf" "$HOME/.config/systemd/user/dms.se
 # Tema ve uygulama ayarları (__HOME__ yer tutucusu gerçek ev klasörüyle değişir)
 kopyala "$KOK/config/qt6ct/qt6ct.conf" "$HOME/.config/qt6ct/qt6ct.conf"
 mkdir -p "$HOME/.config/qt6ct"
-cp -a "$KOK/config/qt6ct/colors" "$KOK/config/qt6ct/qss" "$HOME/.config/qt6ct/"
+cp -a "$KOK/config/qt6ct/colors" "$HOME/.config/qt6ct/"
 kopyala "$KOK/config/ghostty/config.ghostty" "$HOME/.config/ghostty/config.ghostty"
 for d in shaders themes; do
     [ -d "$KOK/config/ghostty/$d" ] && mkdir -p "$HOME/.config/ghostty/$d" && cp -a "$KOK/config/ghostty/$d/." "$HOME/.config/ghostty/$d/"

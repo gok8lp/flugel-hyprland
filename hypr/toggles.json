@@ -85,6 +85,9 @@
                 "match": [
                     {
                         "class": "obsidian"
+                    },
+                    {
+                        "class": "md.obsidian.Obsidian"
                     }
                 ],
                 "command": [
@@ -96,7 +99,7 @@
                 "enable": true,
                 "match": [
                     {
-                        "class": "chrome-www.notion.so__-Default"
+                        "class": "chrome-www.notion.so__home-Default"
                     }
                 ],
                 "command": [

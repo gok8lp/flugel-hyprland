@@ -3,16 +3,47 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import Quickshell.Wayland
+import Quickshell.Hyprland
 
 Scope {
+    id: kokIpc
+    // Tek IPC dinleyicisi; her monitördeki panel isteği sinyalden alır (2026-12-17)
+    signal dashboardIstendi()
+    signal panelIstendi()
+    IpcHandler {
+        target: "sagpanel"
+        function dashboard(): void { kokIpc.dashboardIstendi(); }
+        function panel(): void { kokIpc.panelIstendi(); }
+    }
     Variants {
         // Yalnızca ilk (birincil) ekranda göster
-        model: Quickshell.screens.length > 0 ? [Quickshell.screens[0]] : []
+        model: Quickshell.screens  // 2026-12-17: her monitörde
         delegate: Component {
             PanelWindow {
                 id: pencere
                 required property var modelData
                 screen: modelData
+
+                // 2026-12-17: iki monitörün birleştiği kenarda menü, fare ~350 ms durunca açılır
+                // (monitör değiştirirken geçen fare tetiklemesin); dış kenarlarda hemen açılır.
+                readonly property bool solIc: Quickshell.screens.some(s => s.name !== modelData.name && Math.abs(s.x + s.width - modelData.x) < 2)
+                readonly property bool sagIc: Quickshell.screens.some(s => s.name !== modelData.name && Math.abs(modelData.x + modelData.width - s.x) < 2)
+                Timer {
+                    id: kenarZ
+                    interval: 350
+                    property var izlenen: null
+                    onTriggered: if (izlenen && izlenen.hovered) pencere.hoverDegisti(true)
+                }
+                function kenarHover(h, ic, izlenen) {
+                    if (!h) { kenarZ.stop(); pencere.hoverDegisti(false); return; }
+                    if (pencere.acik || !ic) { pencere.hoverDegisti(true); return; }
+                    kenarZ.izlenen = izlenen;
+                    kenarZ.restart();
+                }
+                function hoverDegisti(h) {
+                    if (h) { kapatZ.stop(); pencere.acik = true; }
+                    else kapatZ.restart();
+                }
 
                 readonly property int panelGenislik: 112
                 readonly property int panelYukseklik: 520
@@ -126,9 +157,11 @@ Scope {
                     interval: 6000
                     onTriggered: kapatZ.restart()
                 }
-                IpcHandler {
-                    target: "sagpanel"
-                    function dashboard(): void {
+                // Kısayol isteği (kokIpc) yalnız odaktaki monitörün panelinde işlenir
+                Connections {
+                    target: kokIpc
+                    function onDashboardIstendi() {
+                        if (!(Hyprland.focusedMonitor !== null && Hyprland.focusedMonitor.name === pencere.screen.name)) return;
                         if (pencere.acik && pencere.dashAcik) {
                             pencere.dashAcik = false;
                         } else {
@@ -137,7 +170,8 @@ Scope {
                             ipcZ.restart();
                         }
                     }
-                    function panel(): void {
+                    function onPanelIstendi() {
+                        if (!(Hyprland.focusedMonitor !== null && Hyprland.focusedMonitor.name === pencere.screen.name)) return;
                         if (pencere.acik) { pencere.acik = false; }
                         else { pencere.acik = true; ipcZ.restart(); }
                     }
@@ -153,10 +187,7 @@ Scope {
 
                     HoverHandler {
                         id: hover
-                        onHoveredChanged: {
-                            if (hovered) { kapatZ.stop(); pencere.acik = true; }
-                            else kapatZ.restart();
-                        }
+                        onHoveredChanged: pencere.kenarHover(hovered, pencere.sagIc, hover)
                     }
                 }
 

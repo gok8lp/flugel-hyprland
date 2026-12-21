@@ -3,15 +3,40 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import Quickshell.Wayland
+import Quickshell.Hyprland
 
 Scope {
+    id: kokIpc
+    // Tek IPC dinleyicisi; her monitördeki panel isteği sinyalden alır (2026-12-17)
+    signal acIstendi()
+    IpcHandler {
+        target: "kulaklik"
+        function ac(): void { kokIpc.acIstendi(); }
+    }
     Variants {
-        model: Quickshell.screens.length > 0 ? [Quickshell.screens[0]] : []
+        model: Quickshell.screens  // 2026-12-17: her monitörde
         delegate: Component {
             PanelWindow {
                 id: pencere
                 required property var modelData
                 screen: modelData
+
+                // 2026-12-17: iki monitörün birleştiği kenarda menü, fare ~350 ms durunca açılır
+                // (monitör değiştirirken geçen fare tetiklemesin); dış kenarlarda hemen açılır.
+                readonly property bool solIc: Quickshell.screens.some(s => s.name !== modelData.name && Math.abs(s.x + s.width - modelData.x) < 2)
+                readonly property bool sagIc: Quickshell.screens.some(s => s.name !== modelData.name && Math.abs(modelData.x + modelData.width - s.x) < 2)
+                Timer {
+                    id: kenarZ
+                    interval: 350
+                    property var izlenen: null
+                    onTriggered: if (izlenen && izlenen.hovered) pencere.hoverDegisti(true)
+                }
+                function kenarHover(h, ic, izlenen) {
+                    if (!h) { kenarZ.stop(); pencere.hoverDegisti(false); return; }
+                    if (pencere.acik || !ic) { pencere.hoverDegisti(true); return; }
+                    kenarZ.izlenen = izlenen;
+                    kenarZ.restart();
+                }
 
                 readonly property int pw: 300
                 readonly property int ph: Math.min(440, icerik.implicitHeight)
@@ -90,10 +115,11 @@ Scope {
                 }
                 Timer { id: yenileGec; interval: 600; onTriggered: pencere.yenile() }
 
-                // ---- IPC: qs -c paneller ipc call kulaklik ac ----
-                IpcHandler {
-                    target: "kulaklik"
-                    function ac(): void {
+                // ---- IPC: qs -c paneller ipc call kulaklik ac (yalnız odaktaki monitörde) ----
+                Connections {
+                    target: kokIpc
+                    function onAcIstendi() {
+                        if (!(Hyprland.focusedMonitor !== null && Hyprland.focusedMonitor.name === pencere.screen.name)) return;
                         pencere.ipcTutuyor = true;
                         pencere.acik = true;
                         ipcZ.restart();
@@ -120,7 +146,7 @@ Scope {
                     anchors.left: parent.left
                     width: pencere.acik ? 0 : pencere.tetikKalinlik
                     height: pencere.acik ? 0 : pencere.tetikSol
-                    HoverHandler { id: solHover; onHoveredChanged: pencere.hoverDegisti(hovered) }
+                    HoverHandler { id: solHover; onHoveredChanged: pencere.kenarHover(hovered, pencere.solIc, solHover) }
                 }
 
                 Item {

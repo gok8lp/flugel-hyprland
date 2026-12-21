@@ -13,7 +13,7 @@ dose_kural("^(com\\.rtosta\\.zapzap)$")
 dose_kural("^(org\\.telegram\\.desktop)$")
 dose_kural("^(discord)$")
 dose_kural("^(md\\.obsidian\\.Obsidian|obsidian)$")
-dose_kural("^(chrome-www\\.notion\\.so__-Default)$")  -- 2026-11-27: AppFlowy yerine Notion
+dose_kural("^(chrome-www\\.notion\\.so__home-Default)$")  -- 2026-11-27: AppFlowy yerine Notion
 dose_kural("^(com\\.mitchellh\\.ghostty)$")
 dose_kural("^([Tt]erminator)$")
 

@@ -5,6 +5,14 @@
       "repo": "https://github.com/bernardopg/AiOverviewControl",
       "commit": "c431a5f54eaf8a9714fcd11c6d689173329c135b"
     },
+    "animeCalendar": {
+      "repo": "https://github.com/RiceaRaul/DMS-AnimeCalendarPlugin",
+      "commit": "bf11c6ffdf64e9753ebfa807bace8a48b2db6008"
+    },
+    "batteryPlus": {
+      "repo": "https://github.com/arcatva/dms-battery-plus",
+      "commit": "4e653d09174e1edc260f279c42ec2477b6fb2e24"
+    },
     "bongoCat": {
       "repo": "https://github.com/hthienloc/dms-plugins",
       "path": "bongoCat",
@@ -40,6 +48,10 @@
       "repo": "https://github.com/Samoggino/dankObsidian",
       "commit": "a31c335d2ba83921fdc105ab3128d5cf3ca3d8cc"
     },
+    "dankTranslate": {
+      "repo": "https://github.com/alcxyz/DankTranslate",
+      "commit": "5f7d40b0902985c4990f3da24f373ba28a0e1895"
+    },
     "dankscale": {
       "repo": "https://github.com/dwright134/dms-dankscale",
       "commit": "fb21277e45a2c77eeb53de48a2008f07ea6892aa"
@@ -48,13 +60,17 @@
       "repo": "https://github.com/Tz-slayer/depthscape",
       "commit": "ebd0de76ecde4d4f20163f0aae0e5fe4fe2efe4f"
     },
+    "dmsLenovoBatterySettings": {
+      "repo": "https://github.com/neoscaler/dms-lenovo-battery-settings",
+      "commit": "4dc528411a2c6e5872bad21b0df42d074ded07a4"
+    },
     "emojiLauncher": {
       "repo": "https://github.com/devnullvoid/dms-emoji-launcher",
       "commit": "fc385900e6df292f0a7e5bdda4e3e37169897d7c"
     },
-    "enderPulse": {
-      "repo": "https://github.com/iquantecho/enderpulse",
-      "commit": "0fa18df25c3b73119bc39e845c7b982286461903"
+    "fullscreenPowerMenu": {
+      "repo": "https://github.com/JDKamalakar/DMS-Fullscreen_Power_Menu",
+      "commit": "76dcaf70c71aac64e04aa2f4d37958248587e54f"
     },
     "materialWeather": {
       "repo": "https://github.com/notsopreety/materialWeather",
@@ -64,9 +80,13 @@
       "repo": "https://github.com/beefsizzle/ModernClockDMS",
       "commit": "0d11d9fb560547a2589d59e456598f7c94847bae"
     },
+    "musicTheme": {
+      "repo": "https://github.com/felipeadeildo/dms-music-theme",
+      "commit": "70a916991118f2727c36c688478b990c1ea64d46"
+    },
     "neteaseLyrics": {
       "repo": "https://github.com/mijiaoqvq/dms-netease-lyrics",
-      "commit": "a7251c480327073b776ebf67ad2dc054076dc766"
+      "commit": "54cccc7f0b91e3f12a8372c1c059021d61578dad"
     },
     "networkIndicator": {
       "repo": "https://github.com/gemb0-0/Network-Indicator.git",
@@ -121,6 +141,10 @@
     "usbManager": {
       "repo": "https://github.com/NordicsSys/dms-usb-manager",
       "commit": "483d97c108314b1cf0c5df62141517e79636d937"
+    },
+    "wallarchyDms": {
+      "repo": "https://github.com/alamin147/wallarchyDms",
+      "commit": "5b83aa33cc64e9f940e95e1b5f3d74ccd25478ae"
     },
     "wallpaperCarousel": {
       "repo": "https://github.com/motor-dev/wallpaperCarousel",

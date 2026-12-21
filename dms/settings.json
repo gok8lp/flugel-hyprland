@@ -2,7 +2,7 @@
   "dmsWindowsFloatingSeeded": [
     "hyprland"
   ],
-  "configVersion": 42,
+  "configVersion": 52,
   "currentThemeName": "dynamic",
   "currentThemeCategory": "dynamic",
   "matugenSpec": "2025",
@@ -37,6 +37,7 @@
       "spacing": 8,
       "itemSpacing": 14,
       "margin": 8,
+      "notch": false,
       "bottomGap": 0,
       "transparency": 1,
       "followInterfaceStyle": true,
@@ -44,10 +45,12 @@
       "smartAutoHide": false,
       "useOverlayLayer": false,
       "editOnRightClick": false,
+      "showEditWidgetsInContextMenu": true,
       "showOnFullscreen": false,
       "openOnOverview": false,
       "groupByApp": true,
       "separatePinnedAndRunningApps": false,
+      "showRunningApps": true,
       "restoreSpecialWorkspaceOnClick": false,
       "isolateDisplays": false,
       "indicatorStyle": "circle",
@@ -110,14 +113,8 @@
           "overflowMode": "bar"
         },
         {
-          "id": "battery",
+          "id": "batteryPlus",
           "enabled": true,
-          "showBatteryPercentOnlyOnBattery": true,
-          "showBatteryPercent": true,
-          "showBatteryTime": false,
-          "showBatteryPowerCharging": false,
-          "batteryStyle": "outline",
-          "overflowMode": "bar",
           "background": false
         },
         {
@@ -209,13 +206,6 @@
           "background": false
         },
         {
-          "id": "keyboard_layout_name",
-          "enabled": true,
-          "keyboardLayoutNameShowIcon": true,
-          "background": false,
-          "keyboardLayoutNameCompactMode": true
-        },
-        {
           "id": "idleInhibitor",
           "enabled": true,
           "background": false
@@ -231,14 +221,31 @@
           "background": false
         },
         {
-          "id": "cpuUsage",
+          "id": "sysmon",
           "enabled": false,
-          "minimumWidth": true,
-          "background": false
+          "background": false,
+          "popout": "processes",
+          "metrics": [
+            {
+              "device": "cpu",
+              "vals": [
+                "usage"
+              ]
+            }
+          ]
         },
         {
-          "id": "memUsage",
-          "enabled": false
+          "id": "sysmon",
+          "enabled": false,
+          "popout": "processes",
+          "metrics": [
+            {
+              "device": "memory",
+              "vals": [
+                "used"
+              ]
+            }
+          ]
         },
         {
           "id": "quickCapture",
@@ -311,7 +318,7 @@
       "followInterfaceStyle": true,
       "transparency": 1,
       "surfaceColor": "custom",
-      "surfaceCustomColor": "#c3c3cb",
+      "surfaceCustomColor": "#16262d",
       "widgetFollowInterfaceStyle": true,
       "widgetTransparency": 1,
       "squareCorners": false,
@@ -320,7 +327,7 @@
       "maximizeWidgetIcons": false,
       "maximizeWidgetText": false,
       "widgetPadding": 8,
-      "batteryColorMode": "theme",
+      "batteryColorMode": "lowcharging",
       "gothCornersEnabled": false,
       "gothCornerRadiusOverride": false,
       "gothCornerRadiusValue": 12,
@@ -414,8 +421,32 @@
       "rightWidgets": [
         "systemTray",
         "clipboard",
-        "cpuUsage",
-        "memUsage",
+        {
+          "enabled": true,
+          "id": "sysmon",
+          "popout": "processes",
+          "metrics": [
+            {
+              "device": "cpu",
+              "vals": [
+                "usage"
+              ]
+            }
+          ]
+        },
+        {
+          "enabled": true,
+          "id": "sysmon",
+          "popout": "processes",
+          "metrics": [
+            {
+              "device": "memory",
+              "vals": [
+                "used"
+              ]
+            }
+          ]
+        },
         "notificationButton",
         "battery",
         "controlCenterButton"
@@ -440,7 +471,7 @@
       "maximizeWidgetIcons": false,
       "maximizeWidgetText": false,
       "widgetPadding": 8,
-      "batteryColorMode": "theme",
+      "batteryColorMode": "lowcharging",
       "gothCornersEnabled": false,
       "gothCornerRadiusOverride": false,
       "gothCornerRadiusValue": 12,
@@ -505,7 +536,6 @@
   "spotlightSectionViewModes": {
     "apps": "grid"
   },
-  "animationDuration": 450,
   "rememberLastMode": false,
   "builtInPluginSettings": {
     "dms_qr_generator": {
@@ -581,30 +611,7 @@
     }
   },
   "centeringMode": "geometric",
-  "desktopWidgetInstances": [
-    {
-      "id": "dw_1796000938784_g8pbtuv9u",
-      "widgetType": "orbitBluetooth",
-      "name": "Orbit Bluetooth",
-      "enabled": true,
-      "config": {
-        "displayPreferences": [
-          "all"
-        ]
-      }
-    },
-    {
-      "id": "dw_1796000966970_kwc3gwj6b",
-      "widgetType": "dankAudioVisualizer",
-      "name": "Dank Audio Visualizer",
-      "enabled": true,
-      "config": {
-        "displayPreferences": [
-          "all"
-        ]
-      }
-    }
-  ],
+  "desktopWidgetInstances": [],
   "osdAlwaysShowValue": false,
   "osdPowerProfileEnabled": true,
   "osdMediaPlaybackEnabled": false,
@@ -966,5 +973,6 @@
       "h": 1,
       "small": true
     }
-  ]
+  ],
+  "controlCenterColumns": 8
 }

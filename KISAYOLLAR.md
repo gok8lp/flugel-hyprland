@@ -67,6 +67,7 @@ Tuşlar `hypr/variables.lua`, `hypr/user-vars.lua`, `hypr/hyprland/keybinds.lua`
 | Super + Alt + fare tekerleği / Page Up-Down | Pencereyi önceki/sonraki alana taşı |
 | Super + Ctrl + U / I | Pencereyi sonraki/önceki alana taşı |
 | Touchpad: yatay kaydırma | Alan değiştir |
+| Super + O | Genel görünüm: tüm çalışma alanları (Dux) |
 
 ## Pencereler
 

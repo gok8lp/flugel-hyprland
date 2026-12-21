@@ -12,7 +12,7 @@ hl.env("ELECTRON_OZONE_PLATFORM_HINT", "auto")
 -- Eski ayarlar penceresinden kaydedilmiş Hyprland tercihleri
 pcall(dofile, os.getenv("HOME") .. "/.config/hypr/hyprland/shellOverrides/main.lua")
 
-hl.config({input = {kb_layout = "tr,us", kb_options = "grp:alt_shift_toggle",
+hl.config({input = {kb_layout = "tr", kb_options = "",
     touchpad = {tap_to_click = true, natural_scroll = true, disable_while_typing = true}}})
 hl.config({general = {resize_on_border = true, extend_border_grab_area = 15}})
 
@@ -25,10 +25,9 @@ hl.on("hyprland.start", function()
     hl.exec_cmd("command -v hyprpm >/dev/null && hyprpm reload -n")
 end)
 
--- Hyprspace: Super + O (eklenti yüklü değilse bir şey yapmaz)
-hl.bind("SUPER + O", function()
-    if hl.plugin and hl.plugin.overview then hl.plugin.overview.toggle() end
-end, { description = "Hyprspace overview" })
+-- 2026-12-10: Super + O genel görünüm. Hyprspace eklentisi kurulu değildi;
+-- DMS'in kendi görünümü kullanılıyor (eklenti derlemesi gerekmez, güncellemede bozulmaz).
+hl.bind("SUPER + O", hl.dsp.exec_cmd("dms ipc call hypr toggleOverview"), { description = "Genel görünüm (tüm çalışma alanları)" })
 
 -- Dil: İngilizce arayüz (klavye Türkçe kalır)
 hl.env("LANG", "en_US.UTF-8")
@@ -101,8 +100,16 @@ do
         local pay = math.floor(math.min(lw, lh) * 0.02)
         return math.floor(m.x + lw - w - (r.right or 0) - pay), math.floor(m.y + lh - h - (r.bottom or 0) - pay)
     end
+    -- 2026-12-11: her PiP penceresi yalnız bir kez yerleştirilir. Önce başlık değişince
+    -- (YouTube'da sonraki videoya geçiş) yeniden yerleştiriliyor, konum kayboluyordu.
+    local yerlesti = {}
     local function yerlestir(win)
         if not pip_mi(win) or not win.size then return end
+        local id = win.stable_id or win.address
+        if id then
+            if yerlesti[id] then return end
+            yerlesti[id] = true
+        end
         local kayit, son = oku()
         local m = monitor_bul(son)
         local k = m and kayit[m.name] or nil
@@ -128,6 +135,8 @@ do
     hl.on("window.open", yerlestir)
     hl.on("window.title", yerlestir)
     hl.on("window.close", function(win)
+        local id = win and (win.stable_id or win.address)
+        if id then yerlesti[id] = nil end
         if not (pip_mi(win) and win.at and win.size) then return end
         -- monitör pencerenin merkezinden: taşınan yüzen pencerede win.monitor eski monitörde kalabiliyor
         local ok, m = pcall(hl.get_monitor_at, { x = win.at.x + win.size.x / 2, y = win.at.y + win.size.y / 2 })
@@ -180,6 +189,10 @@ hl.config({general = {border_size = 0, gaps_out = 6, gaps_in = 1}})
 hl.config({decoration = {active_opacity = 0.96, inactive_opacity = 0.93, fullscreen_opacity = 1.0}})
 hl.config({input = {follow_mouse = 1}})
 hl.window_rule({ match = { class = "^(mpv)$" }, opaque = true })
+-- 2026-12-10: video izlerken saydamlık yok. Tarayıcıda sekme başlığından tanınır
+-- (YouTube'da yalnız video sayfası: "Başlık - YouTube"), yerel oynatıcılar sınıftan.
+hl.window_rule({ match = { title = ".*( - YouTube|Netflix|Prime Video|Disney\\+|Twitch|Vimeo|Dailymotion|Crunchyroll|BluTV|HBO Max|Exxen|puhutv|tabii|Gain|TOD).*" }, opaque = true })
+hl.window_rule({ match = { class = "^(vlc|org\\.gnome\\.Celluloid|org\\.kde\\.haruna|io\\.github\\.celluloid_player\\.Celluloid)$" }, opaque = true })
 
 -- Özel uygulama alanları, yerleşimler ve kısayollar
 require("hyprland.ozel-alanlar")
@@ -196,7 +209,7 @@ local function yuzmeyi_kapat(win)
     hl.dispatch(hl.dsp.window.float({ action = "disable", window = win }))
 end
 hl.on("window.open", yuzmeyi_kapat)
--- 2026-11-13 (Claude): update_rules kancası KALDIRILDI — Win+sürükle sırasında Hyprland pencereyi geçici
+-- 2026-11-13: update_rules kancası KALDIRILDI — Win+sürükle sırasında Hyprland pencereyi geçici
 -- yüzen yapıyor, bu kanca anında geri alıp pencereyi küçültüyor/havada bırakıyordu. Yalnız açılışta döşenir.
 
 -- Super + Sol Tık ile pencere yerlerini değiştirme (küçültme/yüzme olmadan doğrudan takas)
@@ -222,7 +235,7 @@ local function imlec_altindaki_pencere()
     return nil
 end
 
--- 2026-11-13 (Claude): Hyprland'in kendi sürüklemesi geri geldi (canlı hareket). Döşeli pencere bırakıldığı
+-- 2026-11-13: Hyprland'in kendi sürüklemesi geri geldi (canlı hareket). Döşeli pencere bırakıldığı
 -- yerdeki pencerenin yerine yerleşir. Touchpad: Win basılıyken tıkla-basılı tut-sürükle.
 hl.bind("SUPER + mouse:272", hl.dsp.window.drag(), { mouse = true, description = "Pencereyi sürükleyerek taşı" })
 hl.bind("SUPER + mouse:273", hl.dsp.window.resize(), { mouse = true, description = "Pencereyi sürükleyerek boyutlandır" })
@@ -294,7 +307,7 @@ hl.env("GDK_SCALE", "1")
 hl.env("QT_AUTO_SCREEN_SCALE_FACTOR", "1")
 
 -- Açılışta ve config yeniden yüklenince özel alanların döşeme düzenini otomatik uygula
--- 2026-11-13 (Claude): KAPATILDI — özel düzen (lua:sol-duzen) boyutlandırmayı desteklemiyor,
+-- 2026-11-13: KAPATILDI — özel düzen (lua:sol-duzen) boyutlandırmayı desteklemiyor,
 -- Win+Alt+Ok çalışmıyordu. Özel alanlar artık dwindle ile döşenir.
 -- hl.exec_cmd("sh -c 'for w in special:communication special:todo special:terminal; do SOL_WS=$w $HOME/.config/quickshell/sol-panel/yerlesim.sh oto >/dev/null 2>&1; done'")
 
@@ -305,7 +318,7 @@ hl.bind("SUPER + ALT + M", hl.dsp.exec_cmd(os.getenv("HOME") .. "/.local/bin/pen
 -- Super+H ile duvar kağıdı karuseli (wallpaperCarousel) aç/kapat
 hl.bind("SUPER + H", hl.dsp.exec_cmd("dms ipc call wallpaperCarousel toggle"), { description = "Duvar kağıdı karuseli" })
 
--- 2026-11-13 (Claude): Win+Alt+Ok (boyutlandır) ve Win+Shift+Ok (taşı) her düzende çalışsın.
+-- 2026-11-13: Win+Alt+Ok (boyutlandır) ve Win+Shift+Ok (taşı) her düzende çalışsın.
 -- Sol panelin lua:sol-duzen düzeni sabit dikdörtgen verir, resize'ı yok sayar. Bu tuşlara
 -- basılınca etkin alan önce dwindle'a döndürülür (pencereler yerinde kalır), sonra işlem yapılır.
 local function dwindle_e_don()
@@ -387,9 +400,9 @@ hl.bind("SUPER + SHIFT + Right", tasi("r"), { description = "Pencereyi sağa ta�
 hl.bind("SUPER + SHIFT + Up",    tasi("u"), { description = "Pencereyi yukarı taşı" })
 hl.bind("SUPER + SHIFT + Down",  tasi("d"), { description = "Pencereyi aşağı taşı" })
 
--- 2026-11-13 (Claude): eklentiler (~/.local/share/hypr/plugins, kaynaktan derlendi, sudo yok)
+-- 2026-11-13: eklentiler (~/.local/share/hypr/plugins, kaynaktan derlendi, sudo yok)
 -- Hyprland güncellenince yeniden derlenmeli; derlenemezse bu satırlar yalnız uyarı verir, config bozulmaz.
--- 2026-11-27 (Claude): eklenti artık açılışta betikle yükleniyor. Hyprland güncellenince
+-- 2026-11-27: eklenti artık açılışta betikle yükleniyor. Hyprland güncellenince
 -- eski eklenti "version mismatch" verip sağ üstte hata gösteriyordu; betik uyumsuzsa yeniden derler.
 hl.on("hyprland.start", function()
     hl.exec_cmd(os.getenv("HOME") .. "/.local/bin/hypr-eklenti-derle")
@@ -411,3 +424,8 @@ for mod = 0, 6 do
     hl.dsp.exec_cmd(os.getenv("HOME") .. "/.local/bin/jellyfin-anime4k --aktifse " .. mod),
     { non_consuming = true, description = "Jellyfin Anime4K mod " .. mod })
 end
+
+-- 2026-12-10: Denemelik özellikler. Geri almak için bu bloğu sil.
+-- 2026-12-11: VRR kapalı (0). vrr=2 tam ekrana geçişte panelin yeniden eşlenmesiyle
+-- birkaç saniye siyah ekrana yol açıyordu (YouTube tam ekran). Panel zaten yalnız 60 Hz.
+hl.config({ misc = { vrr = 0 } })
